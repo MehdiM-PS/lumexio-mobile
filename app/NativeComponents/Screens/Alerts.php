@@ -4,17 +4,14 @@ namespace App\NativeComponents\Screens;
 
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\Services\LumexioApi;
+use Carbon\Carbon;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
-use Native\Mobile\Events\Alert\ButtonPressed;
-use Native\Mobile\Facades\Dialog;
 
 class Alerts extends NativeComponent
 {
     use HandlesApiErrors;
-    use HasHeaderChrome;
 
     /**
      * French label for every backend alert `type` slug, in display order.
@@ -48,6 +45,18 @@ class Alerts extends NativeComponent
 
     public array $stats = ['total' => 0, 'unread' => 0, 'critical_unread' => 0, 'today' => 0];
 
+    /** Client-side "Aujourd’hui" tile filter — the API has no date filter. */
+    public bool $todayOnly = false;
+
+    public bool $confirmingDelete = false;
+
+    /** Theme tones per severity. */
+    public const SEVERITIES = [
+        'critical' => ['label' => 'Critique', 'dot' => 'destructive', 'soft' => 'danger-soft', 'fg' => 'danger-fg'],
+        'warning' => ['label' => 'Attention', 'dot' => 'warning', 'soft' => 'warning-soft', 'fg' => 'warning-fg'],
+        'info' => ['label' => 'Info', 'dot' => 'primary', 'soft' => 'primary-soft', 'fg' => 'primary-fg'],
+    ];
+
     public function mount(): void
     {
         $this->load();
@@ -63,7 +72,6 @@ class Alerts extends NativeComponent
     private function load(): void
     {
         $this->resetApiError();
-        $this->loadCurrentUser();
 
         $query = array_filter([
             'severity' => $this->severityFilter,
@@ -169,29 +177,70 @@ class Alerts extends NativeComponent
      */
     public function confirmDeleteRead(): void
     {
-        Dialog::alert(
-            'Supprimer les alertes lues',
-            'Cette action est définitive : toutes les alertes lues seront supprimées.',
-            [
-                ['label' => 'Annuler', 'style' => 'cancel'],
-                ['label' => 'Supprimer', 'style' => 'destructive'],
-            ]
-        )->buttonPressed(function (ButtonPressed $event): void {
-            if ($event->label === 'Supprimer') {
-                $this->deleteRead();
-            }
-        });
+        $this->confirmingDelete = true;
+    }
+
+    public function cancelDeleteRead(): void
+    {
+        $this->confirmingDelete = false;
     }
 
     public function deleteRead(): void
     {
         $this->resetApiError();
 
+        $this->confirmingDelete = false;
         $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/delete-read'));
 
         if ($result !== null) {
             $this->refresh();
         }
+    }
+
+    /** Stat tiles: Total, Non lues, Critiques, Aujourd’hui — each a filter shortcut. */
+    public function statTiles(): array
+    {
+        return [
+            ['key' => 'total', 'label' => 'Total', 'count' => $this->stats['total'] ?? 0, 'tone' => 'on-surface', 'active' => $this->severityFilter === null && $this->unreadOnly === null && ! $this->todayOnly],
+            ['key' => 'unread', 'label' => 'Non lues', 'count' => $this->stats['unread'] ?? 0, 'tone' => 'primary-fg', 'active' => $this->unreadOnly === true && $this->severityFilter === null],
+            ['key' => 'critical', 'label' => 'Critiques', 'count' => $this->stats['critical_unread'] ?? 0, 'tone' => 'danger-fg', 'active' => $this->unreadOnly === true && $this->severityFilter === 'critical'],
+            ['key' => 'today', 'label' => 'Aujourd’hui', 'count' => $this->stats['today'] ?? 0, 'tone' => 'on-surface', 'active' => $this->todayOnly],
+        ];
+    }
+
+    public function pickTile(string $tile): void
+    {
+        [$this->severityFilter, $this->unreadOnly, $this->todayOnly] = match ($tile) {
+            'unread' => [null, true, false],
+            'critical' => ['critical', true, false],
+            'today' => [null, null, ! $this->todayOnly],
+            default => [null, null, false],
+        };
+        $this->refresh();
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function rows(): array
+    {
+        return collect($this->alerts)
+            ->filter(fn (array $alert) => ! $this->todayOnly || Carbon::parse($alert['created_at'])->setTimezone(config('app.timezone'))->isToday())
+            ->map(fn (array $alert) => $alert + [
+                'tone' => self::SEVERITIES[$alert['severity']] ?? self::SEVERITIES['info'],
+                'date' => Carbon::parse($alert['created_at'])->setTimezone(config('app.timezone'))->format('d/m/Y H:i'),
+                'label' => $alert['type_label'] ?? (self::TYPE_LABELS[$alert['type']] ?? $alert['type']),
+            ])
+            ->values()
+            ->all();
+    }
+
+    public function isFiltered(): bool
+    {
+        return $this->severityFilter !== null || $this->typeFilter !== null || $this->unreadOnly !== null || $this->todayOnly;
+    }
+
+    public function readCount(): int
+    {
+        return max(0, ($this->stats['total'] ?? 0) - ($this->stats['unread'] ?? 0));
     }
 
     public function render(): View

@@ -2,22 +2,47 @@
 
 namespace App\NativeComponents\Screens;
 
+use App\Exceptions\Api\ProRequiredApiException;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\Services\LumexioApi;
+use App\Support\Money;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 
+/**
+ * Ventes › CA & ventes: period KPIs with their comparison, CA/marge curve,
+ * panier moyen bars, CA par catégorie per week, top produits and the
+ * customer segmentation — everything from GET /revenue except the segment
+ * counts (GET /segments/stats).
+ */
 class Sales extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
 
-    public string $salesPeriod = 'month';
+    /** Mockup's period control: last 7 days, last 30 days, this month, this year. */
+    public const PERIODS = ['week' => '7 j', 'days30' => '30 j', 'month' => 'Ce mois', 'year' => 'Année'];
 
-    public bool $compareEnabled = true;
+    /** Fixed category colors, as in the mockup (identical in both themes). */
+    public const CATEGORY_COLORS = ['#0D9488', '#3B82F6', '#D97706', '#8B5CF6'];
+
+    /** @var array<string, array{label: string, color: string}> */
+    public const SEGMENTS = [
+        'vip' => ['label' => 'VIP', 'color' => '#0D9488'],
+        'loyal' => ['label' => 'Fidèles', 'color' => '#3B82F6'],
+        'potential' => ['label' => 'Potentiels', 'color' => '#8B5CF6'],
+        'new' => ['label' => 'Nouveaux', 'color' => '#65A30D'],
+        'at_risk' => ['label' => 'À risque', 'color' => '#D97706'],
+        'lost' => ['label' => 'Perdus', 'color' => '#DB2777'],
+        'inactive' => ['label' => 'Inactifs', 'color' => '#9CA3AF'],
+    ];
+
+    public string $salesPeriod = 'days30';
+
+    public bool $compareEnabled = false;
 
     public array $metrics = [
         'current' => ['revenue' => 0, 'orders' => 0, 'avg_order' => 0, 'new_customers' => 0],
@@ -29,20 +54,15 @@ class Sales extends NativeComponent
 
     public array $categoryBreakdown = [];
 
-    public array $caChart = ['labels' => [], 'values' => []];
+    /** Daily CA per category: {labels: ['d/m'…], datasets: [{label, data}]}. */
+    public array $categoryChart = ['labels' => [], 'datasets' => []];
 
-    public array $basketChart = ['labels' => [], 'values' => []];
+    public array $revenueChart = ['labels' => [], 'revenue' => [], 'margin' => []];
 
-    private const PERIOD_LABELS = [
-        'today' => "Aujourd'hui",
-        'yesterday' => 'Hier',
-        'week' => 'Cette sem.',
-        'last_week' => 'Sem. préc.',
-        'month' => 'Ce mois',
-        'last_month' => 'Mois préc.',
-        'year' => 'Cette année',
-        'last_year' => 'An. préc.',
-    ];
+    public array $basketChart = ['labels' => [], 'avgCart' => [], 'groupBy' => 'daily'];
+
+    /** GET /segments/stats — [{name, customers_count}]; null when the plan excludes segments. */
+    public ?array $segments = [];
 
     public function mount(): void
     {
@@ -61,196 +81,260 @@ class Sales extends NativeComponent
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/revenue', ['period' => $this->salesPeriod]));
+        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/revenue', $this->periodQuery()));
 
         $this->metrics = $data['metrics'] ?? $this->metrics;
         $this->topProducts = array_slice($data['top_products'] ?? [], 0, 5);
         $this->categoryBreakdown = $data['charts']['category_breakdown'] ?? [];
+        $this->categoryChart = $data['charts']['category'] ?? ['labels' => [], 'datasets' => []];
+        $this->revenueChart = $data['charts']['revenue_margin'] ?? ['labels' => [], 'revenue' => [], 'margin' => []];
+        $this->basketChart = $data['charts']['avg_cart'] ?? ['labels' => [], 'avgCart' => [], 'groupBy' => 'daily'];
 
-        $revenueChart = $data['charts']['revenue_margin'] ?? ['labels' => [], 'revenue' => []];
-        $this->caChart = $this->bucketize($revenueChart['labels'] ?? [], $revenueChart['revenue'] ?? []);
-
-        $avgCartChart = $data['charts']['avg_cart'] ?? ['labels' => [], 'avgCart' => []];
-        $this->basketChart = $this->bucketize($avgCartChart['labels'] ?? [], $avgCartChart['avgCart'] ?? []);
+        $segments = $this->callApi(function () {
+            try {
+                return app(LumexioApi::class)->get('/segments/stats');
+            } catch (ProRequiredApiException) {
+                return ['segments' => null];
+            }
+        });
+        $this->segments = $segments === null ? [] : $segments['segments'];
     }
 
-    /**
-     * `$selected` is the chip's emitted on_change value, appended by the
-     * dispatcher after the callback's own args. Each period is its own
-     * independent `<chip>` (no shared native:model group exists for
-     * chips), so switching periods fires this callback twice: once with
-     * `selected: true` from the tapped chip, and once with `selected:
-     * false` from the previously-active chip's own echo when the
-     * re-render pushes its new, deselected value back down to it.
-     * Without this guard, that `false` echo would blindly reassign
-     * $salesPeriod back to that chip's own key, fighting the just-made
-     * selection in an oscillating loop.
-     */
-    public function setSalesPeriod(string $key, bool $selected = true): void
+    /** The 7 j / 30 j periods are rolling windows, sent as a custom range. */
+    private function periodQuery(): array
     {
-        if (! $selected) {
-            return;
-        }
-
-        $this->salesPeriod = $key;
-        $this->refresh();
+        return match ($this->salesPeriod) {
+            'week', 'days30' => [
+                'period' => 'custom',
+                'start_date' => today()->subDays($this->salesPeriod === 'week' ? 6 : 29)->toDateString(),
+                'end_date' => today()->toDateString(),
+            ],
+            default => ['period' => $this->salesPeriod],
+        };
     }
 
-    public function periodLabel(): string
+    public function setSalesPeriod(int $index): void
     {
-        return self::PERIOD_LABELS[$this->salesPeriod] ?? '';
+        $this->salesPeriod = array_keys(self::PERIODS)[$index] ?? 'days30';
+        $this->load();
     }
 
-    /**
-     * Exposes PERIOD_LABELS to the view so the period-picker's chip loop
-     * doesn't maintain a second, independently-edited copy of the same map.
-     *
-     * @return array<string, string>
-     */
-    public function periodOptions(): array
+    public function toggleCompare(): void
     {
-        return self::PERIOD_LABELS;
+        $this->compareEnabled = ! $this->compareEnabled;
     }
 
-    /**
-     * The actual calendar date range for the selected period, e.g.
-     * "01 – 17 août 2026" — mirrors the mock's `salesDateRange` (line 232),
-     * shown next to the Comparer toggle, distinct from periodLabel()'s
-     * friendly "Ce mois" shown under the title.
-     *
-     * Live-computed off today() rather than the mock's own hardcoded
-     * example strings: those are static illustrative literals for a demo,
-     * not values a real, date-driven screen should freeze forever. French
-     * month names come from Carbon's bundled 'fr' translations (no app
-     * locale/lang-file setup needed) — set only on the instances used here,
-     * not globally via Carbon::setLocale(), so this has no side effect on
-     * any other screen's date formatting.
-     *
-     * Deliberately does not replicate the mock's own inconsistent month
-     * abbreviation in its example strings (full "août" for the current/
-     * to-date periods, abbreviated "juil." for the fully-past "Mois préc."
-     * example) — those are two different hardcoded literals, not a
-     * documented rule, so full month names are used everywhere here.
-     */
+    public function periodIndex(): int
+    {
+        return (int) array_search($this->salesPeriod, array_keys(self::PERIODS), true);
+    }
+
+    /** Short name of the period ("30 j", "octobre") used in the comparison title. */
+    public function periodName(): string
+    {
+        return match ($this->salesPeriod) {
+            'month' => today()->locale('fr')->isoFormat('MMMM'),
+            'year' => (string) today()->year,
+            default => self::PERIODS[$this->salesPeriod],
+        };
+    }
+
+    /** "vs 30 j préc.", "vs septembre", "vs 2025". */
+    public function previousPeriodName(): string
+    {
+        return match ($this->salesPeriod) {
+            'week' => '7 j préc.',
+            'month' => today()->subMonthNoOverflow()->locale('fr')->isoFormat('MMMM'),
+            'year' => (string) (today()->year - 1),
+            default => '30 j préc.',
+        };
+    }
+
+    /** "20 sept. – 19 oct. 2026", "1er – 19 oct. 2026". */
     public function salesDateRangeLabel(): string
     {
-        $today = Carbon::today();
-
-        if ($this->salesPeriod === 'last_year') {
-            return $today->copy()->subYear()->format('Y');
-        }
-
-        [$start, $end] = match ($this->salesPeriod) {
-            'today' => [$today, $today],
-            'yesterday' => [$today->copy()->subDay(), $today->copy()->subDay()],
-            'week' => [$today->copy()->startOfWeek(), $today],
-            'last_week' => [
-                $today->copy()->subWeek()->startOfWeek(),
-                $today->copy()->subWeek()->endOfWeek(),
-            ],
-            'month' => [$today->copy()->startOfMonth(), $today],
-            'last_month' => [
-                $today->copy()->subMonthNoOverflow()->startOfMonth(),
-                $today->copy()->subMonthNoOverflow()->endOfMonth(),
-            ],
-            'year' => [$today->copy()->startOfYear(), $today],
-            default => [$today, $today],
+        $end = today();
+        $start = match ($this->salesPeriod) {
+            'week' => $end->copy()->subDays(6),
+            'month' => $end->copy()->startOfMonth(),
+            'year' => $end->copy()->startOfYear(),
+            default => $end->copy()->subDays(29),
         };
 
-        return $this->formatDateRange($start, $end);
-    }
-
-    private function formatDateRange(CarbonInterface $start, CarbonInterface $end): string
-    {
-        if ($start->isSameDay($end)) {
-            return $start->locale('fr')->translatedFormat('d F Y');
-        }
+        $day = fn (CarbonInterface $date) => $date->day === 1 ? '1er' : (string) $date->day;
+        $month = fn (CarbonInterface $date) => $date->locale('fr')->isoFormat('MMM');
 
         if ($start->isSameMonth($end)) {
-            return $start->format('d').' – '.$end->locale('fr')->translatedFormat('d F Y');
+            return $day($start).' – '.$day($end).' '.$month($end).' '.$end->year;
         }
 
-        if ($start->isSameYear($end)) {
-            return $start->locale('fr')->translatedFormat('d F').' – '.$end->locale('fr')->translatedFormat('d F Y');
-        }
-
-        return $start->locale('fr')->translatedFormat('d F Y').' – '.$end->locale('fr')->translatedFormat('d F Y');
+        return $day($start).' '.$month($start).($start->isSameYear($end) ? '' : ' '.$start->year)
+            .' – '.$day($end).' '.$month($end).' '.$end->year;
     }
 
     /**
-     * Revenue series for the "Évolution du CA" chart.
+     * KPI tiles and comparison rows, in the mockup's order.
      *
-     * @return list<array{name: string, data: list<float>}>
+     * @return list<array{label: string, short: string, current: string, previous: string, change: float}>
      */
-    public function caSeries(): array
+    public function kpis(): array
     {
-        return [['name' => 'CA', 'data' => $this->caChart['values'] ?? []]];
+        $current = $this->metrics['current'] ?? [];
+        $previous = $this->metrics['previous'] ?? [];
+        $changes = $this->metrics['changes'] ?? [];
+        $count = fn ($value) => number_format((float) $value, 0, ',', ' ');
+
+        return [
+            ['label' => 'Chiffre d’affaires', 'short' => 'CA', 'current' => Money::format($current['revenue'] ?? 0, 0), 'previous' => Money::format($previous['revenue'] ?? 0, 0), 'change' => (float) ($changes['revenue'] ?? 0)],
+            ['label' => 'Commandes', 'short' => 'Commandes', 'current' => $count($current['orders'] ?? 0), 'previous' => $count($previous['orders'] ?? 0), 'change' => (float) ($changes['orders'] ?? 0)],
+            ['label' => 'Panier moyen', 'short' => 'Panier moyen', 'current' => Money::format($current['avg_order'] ?? 0), 'previous' => Money::format($previous['avg_order'] ?? 0), 'change' => (float) ($changes['avg_order'] ?? 0)],
+            ['label' => 'Nouveaux clients', 'short' => 'Nvx clients', 'current' => $count($current['new_customers'] ?? 0), 'previous' => $count($previous['new_customers'] ?? 0), 'change' => (float) ($changes['new_customers'] ?? 0)],
+        ];
+    }
+
+    public function formatChange(float $change): string
+    {
+        return ($change >= 0 ? '+' : '−').number_format(abs($change), 1, ',', ' ').' %';
+    }
+
+    /** @return list<array{name: string, data: list<float>, fill?: bool, color?: string}> */
+    public function revenueSeries(): array
+    {
+        return [
+            ['name' => 'CA', 'data' => array_map('floatval', $this->revenueChart['revenue'] ?? []), 'fill' => true, 'color' => 'theme:chart'],
+            ['name' => 'Marge nette', 'data' => array_map('floatval', $this->revenueChart['margin'] ?? []), 'color' => '#3B82F6'],
+        ];
+    }
+
+    /** Four evenly spaced date ticks under the CA curve. */
+    public function revenueTicks(): array
+    {
+        $labels = $this->revenueChart['labels'] ?? [];
+        $last = count($labels) - 1;
+
+        return $last < 1 ? $labels : array_map(fn (int $i) => $labels[(int) round($i * $last / 3)], range(0, 3));
     }
 
     /**
-     * Average-basket series. Carries its own color rather than taking the
-     * palette's first slot: the two charts sit one above the other and would
-     * otherwise both be brand teal, reading as one continuous series.
+     * Panier moyen as at most 16 bars (averaged buckets), heights in points
+     * over a 90pt track; the latest bucket is drawn in the chart color.
      *
-     * @return list<array{name: string, data: list<float>, color: string}>
+     * @return list<array{height: int, latest: bool}>
      */
-    public function basketSeries(): array
+    public function basketBars(): array
     {
-        return [['name' => 'Panier moyen', 'data' => $this->basketChart['values'] ?? [], 'color' => '#C9A97A']];
+        $values = array_map('floatval', $this->basketChart['avgCart'] ?? []);
+
+        if ($values === []) {
+            return [];
+        }
+
+        $buckets = array_map(
+            fn (array $chunk) => array_sum($chunk) / count($chunk),
+            array_chunk($values, (int) ceil(count($values) / 16))
+        );
+        $min = min($buckets);
+        $span = max(1e-6, max($buckets) - $min);
+        $last = count($buckets) - 1;
+
+        return array_map(fn (float $value, int $i) => [
+            'height' => (int) round(20 + ($value - $min) / $span * 70),
+            'latest' => $i === $last,
+        ], $buckets, array_keys($buckets));
+    }
+
+    public function basketViewLabel(): string
+    {
+        return ($this->basketChart['groupBy'] ?? 'daily') === 'monthly' ? 'Vue mensuelle' : 'Vue quotidienne';
     }
 
     /**
-     * Category names for the revenue-share donut.
+     * CA par catégorie stacked per ISO week (last 6), for the 4 biggest
+     * categories — heights in points over a 120pt track.
      *
-     * @return list<string>
+     * @return list<array{label: string, height: int, parts: list<array{color: string, height: int}>}>
      */
-    public function categoryLabels(): array
+    public function categoryWeeks(): array
     {
-        return array_map(fn (array $category) => (string) ($category['label'] ?? ''), $this->categoryBreakdown);
+        $labels = $this->categoryChart['labels'] ?? [];
+        $datasets = array_slice($this->categoryChart['datasets'] ?? [], 0, 4);
+
+        if ($labels === [] || $datasets === []) {
+            return [];
+        }
+
+        $year = today()->year;
+        $weeks = [];
+        foreach ($labels as $i => $label) {
+            $date = Carbon::createFromFormat('d/m/Y', $label.'/'.$year);
+            if ($date->isFuture()) {
+                $date->subYear();
+            }
+            $week = 'S'.$date->isoWeek();
+            foreach ($datasets as $c => $dataset) {
+                $weeks[$week][$c] = ($weeks[$week][$c] ?? 0) + (float) ($dataset['data'][$i] ?? 0);
+            }
+        }
+
+        $weeks = array_slice($weeks, -6, null, true);
+        $max = max(1e-6, ...array_values(array_map('array_sum', $weeks)));
+
+        return collect($weeks)->map(function (array $totals, string $week) use ($max) {
+            $height = (int) round(array_sum($totals) / $max * 120);
+
+            return [
+                'label' => $week,
+                'height' => max(4, $height),
+                'parts' => collect($totals)->map(fn (float $value, int $c) => [
+                    'color' => self::CATEGORY_COLORS[$c],
+                    'height' => array_sum($totals) > 0 ? max(1, (int) round($value / array_sum($totals) * $height)) : 0,
+                ])->reverse()->values()->all(),
+            ];
+        })->values()->all();
     }
 
-    /**
-     * Revenue per category, as the donut's single series — one slice per
-     * label. Amounts, not percentages: the chart derives the share itself,
-     * and a rounded server-side `pct` would leave the slices not quite
-     * summing to the whole.
-     *
-     * @return list<array{data: list<float>}>
-     */
-    public function categorySeries(): array
+    /** @return list<array{name: string, amount: string, color: string}> */
+    public function categoryLegend(): array
     {
-        return [['data' => array_map(fn (array $category) => (float) ($category['amount'] ?? 0), $this->categoryBreakdown)]];
+        return collect(array_slice($this->categoryBreakdown, 0, 4))
+            ->values()
+            ->map(fn (array $category, int $i) => [
+                'name' => (string) ($category['label'] ?? ''),
+                'amount' => Money::format($category['amount'] ?? 0, 0),
+                'color' => self::CATEGORY_COLORS[$i],
+            ])
+            ->all();
     }
 
-    private function bucketize(array $labels, array $values, int $maxBars = 8): array
+    /** @return list<array{id: ?int, name: string, revenue: string, sold: string, percent: int}> */
+    public function topProductRows(): array
     {
-        // Cast to float: values arrive from LumexioApi::get() having gone
-        // through a JSON round-trip, which collapses whole-number floats
-        // (e.g. 10.0) to ints. Chart series are always monetary/decimal
-        // values, so normalize to float here rather than leaving the type
-        // to whatever the wire happened to preserve.
-        $values = array_map(fn ($value) => (float) $value, $values);
-        $count = count($values);
+        $best = max(1e-6, (float) ($this->topProducts[0]['revenue'] ?? 0));
 
-        if ($count === 0) {
-            return ['labels' => [], 'values' => []];
-        }
+        return array_map(fn (array $product) => [
+            'id' => $product['product_id'] ?? null,
+            'name' => (string) ($product['name'] ?? ''),
+            'revenue' => Money::format($product['revenue'] ?? 0, 0),
+            'sold' => number_format((float) ($product['sales'] ?? 0), 0, ',', ' ').' vendus',
+            'percent' => (int) round((float) ($product['revenue'] ?? 0) / $best * 100),
+        ], $this->topProducts);
+    }
 
-        if ($count <= $maxBars) {
-            return ['labels' => $labels, 'values' => $values];
-        }
+    /** @return list<array{label: string, count: string, color: string, percent: float}> */
+    public function segmentRows(): array
+    {
+        $counts = collect($this->segments)->pluck('customers_count', 'name');
+        $total = max(1, (int) $counts->sum());
 
-        $chunkSize = (int) ceil($count / $maxBars);
-        $bucketLabels = [];
-        $bucketValues = [];
-
-        foreach (array_chunk($values, $chunkSize) as $i => $chunk) {
-            $bucketValues[] = array_sum($chunk);
-            $labelChunk = array_slice($labels, $i * $chunkSize, count($chunk));
-            $bucketLabels[] = $labelChunk[0] ?? '';
-        }
-
-        return ['labels' => $bucketLabels, 'values' => $bucketValues];
+        return collect(self::SEGMENTS)
+            ->map(fn (array $segment, string $key) => [
+                'label' => $segment['label'],
+                'count' => number_format((int) ($counts[$key] ?? 0), 0, ',', ' '),
+                'color' => $segment['color'],
+                'percent' => round((int) ($counts[$key] ?? 0) / $total * 100, 1),
+            ])
+            ->values()
+            ->all();
     }
 
     public function render(): View

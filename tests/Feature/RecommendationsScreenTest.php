@@ -1,69 +1,98 @@
 <?php
 
+use App\Models\LocalState;
 use App\NativeComponents\Screens\Recommendations;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
 
-function fakeRecommendationsScreenEndpoints(): void
+function actionRecommendation(array $overrides = []): array
+{
+    return array_merge([
+        'id' => 1, 'type' => 'restock', 'type_label' => 'Réassort', 'priority' => 'high', 'priority_label' => 'Haute',
+        'title' => 'Réassortir la Bougie Figuier 220 g', 'description' => 'Le stock sera épuisé le 23/10.',
+        'data_fields' => [['label' => 'Prix actuel', 'value' => '39,90 €'], ['label' => 'Prix recommandé', 'value' => '35,90 €']],
+        'actions' => ['Commander 240 unités', 'Activer l’alerte de retour en stock'],
+        'freshness_label' => 'Nouveau', 'ref' => 'BF-220', 'is_actioned' => false, 'actioned_status' => null,
+    ], $overrides);
+}
+
+function fakeRecommendationsScreenEndpoints(array $open = [], array $actioned = [], array $rejected = []): void
 {
     Http::fake([
-        '*/recommendations/actioned*' => Http::response(['recommendations' => []], 200),
-        '*/recommendations/rejected*' => Http::response(['recommendations' => []], 200),
-        '*/recommendations*' => Http::response([
-            'recommendations' => [],
-            'stats' => ['total' => 0, 'high_priority' => 0],
-        ], 200),
-        // Recommendations now mixes in HasHeaderChrome and loads the
-        // current user via loadCurrentUser() on mount (Task 9) — left
-        // unfaked, /auth/me falls through unmatched and throws.
+        '*/recommendations/actioned*' => Http::response(['recommendations' => $actioned], 200),
+        '*/recommendations/rejected*' => Http::response(['recommendations' => $rejected], 200),
+        '*/recommendations/*/done*' => Http::response(['message' => 'ok'], 200),
+        '*/recommendations/*/reopen*' => Http::response(['message' => 'ok'], 200),
+        '*/recommendations*' => Http::response(['recommendations' => $open, 'stats' => ['total' => count($open), 'high_priority' => 0]], 200),
         '*/auth/me*' => Http::response(['user' => ['name' => 'Test User', 'email' => 'test@example.com']], 200),
     ]);
 }
 
-it('shows the tab bar with a Recommendations tab', function () {
-    fakeRecommendationsScreenEndpoints();
+it('is the Actions tab, listing open recommendations with their details', function () {
+    fakeRecommendationsScreenEndpoints([actionRecommendation(), actionRecommendation(['id' => 2, 'priority' => 'low', 'title' => 'Préparer une promo', 'freshness_label' => 'Il y a 2 jours', 'ref' => null, 'data_fields' => []])]);
 
     Native::visit('/recommendations')
-        ->assertHasTab('Accueil')
-        ->assertHasTab('Reco')
-        ->assertTabActive('Reco');
+        ->assertTabActive('Actions')
+        ->assertSee('Recommandations')
+        ->assertSee('Urgent')
+        ->assertSee('Réassort')
+        ->assertSee('Nouveau')
+        ->assertSee('BF-220')
+        ->assertSee('Prix recommandé')
+        ->assertSee('Actions recommandées')
+        ->assertSee('Commander 240 unités')
+        ->assertSee('Préparer une promo');
 });
 
-it('shows the inner tab-row with three tabs', function () {
-    fakeRecommendationsScreenEndpoints();
+it('keeps the Actions tab badge in step with the open recommendations', function () {
+    fakeRecommendationsScreenEndpoints([actionRecommendation(), actionRecommendation(['id' => 2])]);
 
-    Native::visit('/recommendations')
-        ->assertElement('tab', fn (array $n): bool => ($n['props']['label'] ?? null) === 'Ouvertes')
-        ->assertElement('tab', fn (array $n): bool => ($n['props']['label'] ?? null) === 'Traitées')
-        ->assertElement('tab', fn (array $n): bool => ($n['props']['label'] ?? null) === 'Rejetées');
+    Native::test(Recommendations::class);
+
+    expect(LocalState::current()->fresh()->open_recommendation_count)->toBe(2);
 });
 
-it('shows the open tab by default and switches to actioned and rejected', function () {
-    fakeRecommendationsScreenEndpoints();
+it('shows only urgent recommendations from the Urgentes card', function () {
+    fakeRecommendationsScreenEndpoints([actionRecommendation(), actionRecommendation(['id' => 2, 'priority' => 'low', 'title' => 'Préparer une promo'])]);
 
-    Native::visit('/recommendations')
-        ->assertSee('Aucune recommandation pour le moment.')
-        ->set('activeTab', 1)
-        ->assertSee('Aucune recommandation traitée.')
-        ->set('activeTab', 2)
-        ->assertSee('Aucune recommandation rejetée.');
+    $screen = Native::test(Recommendations::class);
+    $screen->press('recommendations-urgent-only');
+
+    $screen->assertDontSee('Préparer une promo')->assertSee('Réassortir la Bougie Figuier 220 g');
+});
+
+it('marks a recommendation done', function () {
+    fakeRecommendationsScreenEndpoints([actionRecommendation()]);
+
+    Native::test(Recommendations::class)->press('recommendation-1-done');
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with((string) $request->url(), '/recommendations/1/done'));
+});
+
+it('lists done recommendations with their follow-up and reopens one', function () {
+    fakeRecommendationsScreenEndpoints(actioned: [actionRecommendation(['id' => 5, 'title' => 'Relancer les paniers', 'actioned_status' => 'resolved'])]);
+
+    $screen = Native::test(Recommendations::class);
+    $screen->press('recommendations-view-1');
+    $screen->assertSee('Résolue — le signal a disparu');
+
+    $screen->press('recommendation-closed-5-undo');
+
+    Http::assertSent(fn ($request) => str_ends_with((string) $request->url(), '/recommendations/5/reopen'));
 });
 
 it('opens the shop switcher sheet from the shared header trait', function () {
     fakeRecommendationsScreenEndpoints();
-    // A non-empty fixture (not '*/shops*' => []) makes this fake load-bearing:
-    // the tree assertions below prove the sheet partial actually rendered the
-    // fetched row, not just that shopSheetOpen flipped to true.
-    Http::fake(['*/shops*' => Http::response(['shops' => [
-        ['id' => 'shop-1', 'name' => 'Boutique Principale', 'platform' => 'prestashop'],
-    ]])]);
+    Http::fake(['*/shops*' => Http::response(['shops' => []], 200)]);
 
     $screen = Native::test(Recommendations::class);
     $screen->call('openShopSwitcher');
 
     expect($screen->get('shopSheetOpen'))->toBeTrue();
+});
 
-    $tree = $screen->tree();
-    expect(findNodeByRef($tree, 'shop-switcher-sheet')['props']['visible'] ?? null)->toBeTruthy();
-    expect(findNodeByRef($tree, 'shop-switcher-row-shop-1'))->not->toBeNull();
+it('is fully accessible', function () {
+    fakeRecommendationsScreenEndpoints([actionRecommendation()]);
+
+    Native::test(Recommendations::class)->assertAccessible();
 });

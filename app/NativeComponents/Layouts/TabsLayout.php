@@ -5,71 +5,40 @@ namespace App\NativeComponents\Layouts;
 use App\Icons\AndroidOutlined;
 use App\Icons\Ios;
 use App\Models\LocalState;
-use Native\Mobile\Edge\Layouts\Builders\NavAction;
-use Native\Mobile\Edge\Layouts\Builders\NavBar;
 use Native\Mobile\Edge\Layouts\Builders\Tab;
 use Native\Mobile\Edge\Layouts\Builders\TabBar;
 use Native\Mobile\Edge\Layouts\NativeLayout;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
- * Requires every screen this layout is attached to (`Route::nativeGroup`)
- * to `use HasHeaderChrome` — `navBar()` calls `$screen->headerTitleView()`,
- * which only exists on that trait. All 7 screens under the `TabsLayout`
- * group in `routes/web.php` already do; a screen without it would hit a
- * fatal `Error` here rather than degrading, since the trait method isn't
- * declared on `NativeComponent` itself.
+ * The 5-tab shell from the mockups: Accueil, Ventes, Stock, Prévisions,
+ * Actions. There's no native nav bar — the mockups draw the shop pill and
+ * the account/alerts buttons as the first row of each screen's scrolling
+ * content (`native/partials/tab-header.blade.php`), so every screen in the
+ * group renders that partial itself and `use`s `HasHeaderChrome` for its
+ * callbacks.
+ *
+ * Sub-screens live under their tab's URL (`/sales/orders`, `/stock/…`) so
+ * `TabBar::highlight()`'s longest-prefix match keeps the owning tab active.
  */
 class TabsLayout extends NativeLayout
 {
     public function tabBar(NativeComponent $screen): ?TabBar
     {
-        $unreadAlertCount = LocalState::current()->unread_alert_count;
+        $openRecommendationCount = LocalState::current()->open_recommendation_count;
 
-        $alertsTab = Tab::link('Alertes', '/alerts', icon: 'bell');
-        if ($unreadAlertCount > 0) {
-            $alertsTab->badge((string) $unreadAlertCount);
+        $actionsTab = Tab::link('Actions', '/recommendations', ios: Ios::CheckmarkCircle, android: AndroidOutlined::TaskAlt);
+        if ($openRecommendationCount > 0) {
+            $actionsTab->badge((string) $openRecommendationCount);
         }
 
         return TabBar::make()
             ->activeColor(theme('primary'))
-            ->add(Tab::link('Accueil', '/dashboard', icon: 'house'))
-            ->add(Tab::link('Prévisions', '/forecasts', icon: 'chart.line.uptrend.xyaxis'))
-            ->add(Tab::link('Ventes', '/sales', ios: Ios::Cart, android: AndroidOutlined::ShoppingCart))
-            ->add(Tab::link('Reco', '/recommendations', icon: 'lightbulb'))
-            ->add($alertsTab);
-    }
-
-    /**
-     * The shop-switcher pill lives in the bar's `.principal` slot
-     * (titleView) — see `HasHeaderChrome::headerTitleView()` for why that
-     * view is built via the fluent Element API (chaining `->minWidth()`)
-     * instead of passed as a plain Blade view: it's the only way to keep
-     * the pill pinned to the leading edge on iOS regardless of shop-name
-     * length. The account/alerts icon buttons used to be crammed into
-     * that same slot alongside it (a `w-full justify-between` row
-     * fighting for space it doesn't have, which is what made the header
-     * look cramped) — they now render as real trailing bar actions,
-     * which get guaranteed, non-squeezed space of their own. The alert
-     * count moved to the bottom tab bar's badge (see tabBar() above)
-     * since a NavAction button has no badge slot of its own.
-     */
-    public function navBar(NativeComponent $screen): ?NavBar
-    {
-        return NavBar::make()
-            ->titleView($screen->headerTitleView())
-            ->action(
-                NavAction::make('account')
-                    ->icon('person')
-                    ->a11yLabel('Mon compte')
-                    ->press('openAccountSheet')
-            )
-            ->action(
-                NavAction::make('alerts')
-                    ->icon('bell')
-                    ->a11yLabel('Alertes')
-                    ->press('goAlerts')
-            );
+            ->add(Tab::link('Accueil', '/dashboard', ios: Ios::House, android: AndroidOutlined::Home))
+            ->add(Tab::link('Ventes', '/sales', ios: Ios::ChartBar, android: AndroidOutlined::BarChart))
+            ->add(Tab::link('Stock', '/stock', ios: Ios::Shippingbox, android: AndroidOutlined::Inventory2))
+            ->add(Tab::link('Prévisions', '/forecasts', ios: Ios::ChartLineUptrendXyaxis, android: AndroidOutlined::ShowChart))
+            ->add($actionsTab);
     }
 
     public function usesNativeChrome(): bool

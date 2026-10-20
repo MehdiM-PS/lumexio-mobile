@@ -1,38 +1,41 @@
 <?php
 
-it('sets the Lumexio brand colors as the light theme', function () {
+it('sets the Lumexio design-system colors as the light theme', function () {
     $light = config('native-ui.theme.light');
 
     expect($light['primary'])->toBe('#2D5D5A')
         ->and($light['on-primary'])->toBe('#FFFFFF')
-        ->and($light['secondary'])->toBe('#6D6F78')
-        ->and($light['background'])->toBe('#F2F2F7')
+        ->and($light['background'])->toBe('#FAFAF8')
         ->and($light['surface'])->toBe('#FFFFFF')
-        ->and($light['surface-variant'])->toBe('#F0EDE8')
-        ->and($light['outline'])->toBe('#14111111') // wire format: AARRGGBB, from authored CSS #11111114
-        ->and($light['destructive'])->toBe('#E24947')
-        ->and($light['accent'])->toBe('#EC7C0E')
-        ->and($light['success'])->toBe('#36A558')
-        ->and($light['on-success'])->toBe('#FFFFFF');
+        ->and($light['surface-variant'])->toBe('#F5F4F0')
+        ->and($light['on-surface'])->toBe('#0D0F12')
+        ->and($light['on-surface-variant'])->toBe('#6B7280')
+        ->and($light['outline'])->toBe('#E5E3DE')
+        ->and($light['destructive'])->toBe('#DC2626')
+        ->and($light['success'])->toBe('#059669')
+        ->and($light['primary-soft'])->toBe('#EEF6F5')
+        ->and($light['card-line'])->toBe('#B3E5E3DE'); // wire format: AARRGGBB, from authored CSS #E5E3DEB3
 });
 
-it('auto-derives dark mode instead of hand-writing a palette', function () {
+it('writes an explicit dark palette instead of auto-deriving one', function () {
     $dark = config('native-ui.theme.dark');
 
-    // Dark mode is auto-derived when not explicitly set, so it should be populated
-    // with luminance-inverted values from the light theme.
-    expect($dark)->not()->toBeEmpty()
-        ->and($dark['primary'])->toMatch('/^#[0-9A-F]{6}$/')
-        ->and($dark['primary'])->not()->toBe(config('native-ui.theme.light.primary'));
+    expect($dark['background'])->toBe('#0E1012')
+        ->and($dark['surface'])->toBe('#16191C')
+        ->and($dark['primary'])->toBe('#3A7F79')
+        ->and($dark['primary-fg'])->toBe('#8FCDC6')
+        ->and($dark['on-surface'])->toBe('#ECEEF0');
 });
 
-it('pins background and surface to Apple\'s grouped-background dark values', function () {
-    $dark = config('native-ui.theme.dark');
+it('defaults to Plus Jakarta Sans with one alias per bundled weight', function () {
+    expect(config('native-ui.fonts'))->toMatchArray([
+        'default' => 'PlusJakartaSans-Regular',
+        'semibold' => 'PlusJakartaSans-SemiBold',
+        'bold' => 'PlusJakartaSans-Bold',
+        'serif' => 'InstrumentSerif-Regular',
+    ]);
 
-    expect($dark['background'])->toBe('#000000')
-        ->and($dark['surface'])->toBe('#1C1C1E');
-});
-
-it('has no bundled app-wide default font, falling back to the system font', function () {
-    expect(config('native-ui.fonts.default'))->toBeNull();
+    foreach (config('native-ui.fonts') as $file) {
+        expect(resource_path("fonts/{$file}.ttf"))->toBeFile();
+    }
 });

@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\LocalState;
-use App\NativeComponents\Layouts\TabsLayout;
 use App\NativeComponents\Screens\Dashboard;
 use Carbon\Carbon;
 use Illuminate\Http\Client\ConnectionException;
@@ -16,7 +15,7 @@ afterEach(function () {
     Carbon::setTestNow();
 });
 
-function fakeDashboardEndpoints(array $shops = [], ?array $widgets = null, ?array $user = null, ?array $summary = null, ?array $stockStats = null, ?array $segments = null, ?array $alerts = null): void
+function fakeDashboardEndpoints(array $shops = [], ?array $widgets = null, ?array $user = null, ?array $stockStats = null, ?array $goals = null, ?array $insights = null, ?array $orders = null, ?array $restock = null): void
 {
     Http::fake([
         '*/auth/me*' => Http::response(['user' => $user ?? ['name' => 'Test User', 'email' => 'test@example.test']], 200),
@@ -33,76 +32,131 @@ function fakeDashboardEndpoints(array $shops = [], ?array $widgets = null, ?arra
         '*/dashboard/widgets*' => Http::response(['widgets' => $widgets ?? [
             'day' => 'today',
             'date' => today()->toDateString(),
-            'ca_forecast_percent' => 112.0,
-            'ca_forecast_predicted' => 286.0,
-            'avg_cart' => 45.0,
-            'avg_cart_comparison' => 40.0,
-            'avg_cart_change' => 12.5,
-            'new_customers' => 3,
-            'week_revenue' => 1200.0,
-            'week_trend' => 8.0,
+            'ca_forecast_percent' => 72.0,
+            'ca_forecast_predicted' => 4840.0,
+            'avg_cart' => 74.1,
+            'avg_cart_comparison' => 75.7,
+            'avg_cart_change' => -2.1,
+            'new_customers' => 12,
+            'week_revenue' => 18300.0,
+            'week_trend' => 9.8,
         ]], 200),
-        '*/forecasts*' => Http::response([
-            'historical' => [],
-            'forecasts' => [],
-            'summary' => $summary ?? ['forecast_30d' => 87000.0, 'forecast_7d' => 20300.0, 'confidence' => 92, 'historical_7d' => 19000.0, 'historical_30d' => 84000.0, 'trend' => 'up'],
-        ], 200),
+        '*/dashboard/insights*' => Http::response(['insights' => $insights ?? [
+            'synthesis' => 'Journée solide : le CA dépasse lundi dernier de 12 %.',
+            'items' => [
+                ['kind' => 'understand', 'tone' => 'positive', 'icon' => 'trend', 'text' => 'Les Bougies progressent de 18 % sur 7 jours.', 'link' => ['type' => 'revenue', 'id' => null]],
+                ['kind' => 'act', 'tone' => 'warning', 'icon' => 'stockout', 'text' => 'Bougie Figuier : rupture prévue dans 4 jours.', 'link' => ['type' => 'product', 'id' => 42]],
+            ],
+        ]], 200),
+        '*/dashboard/top-products*' => Http::response(['products' => [
+            ['product_id' => 42, 'name' => 'Bougie Figuier 220 g', 'category' => 'Bougies', 'quantity' => 18, 'revenue' => 540.0],
+            ['product_id' => 7, 'name' => 'Diffuseur Cèdre', 'category' => 'Maison', 'quantity' => 12, 'revenue' => 480.0],
+        ]], 200),
+        '*/dashboard/status*' => Http::response(['health_check' => null, 'next_event' => ['name' => 'Black Friday', 'days' => 39], 'last_sync_at' => now()->subMinutes(4)->toIso8601String()], 200),
+        '*/dashboard/charts*' => Http::response(['revenue_margin' => ['labels' => ['20/09', '21/09', '22/09'], 'revenue' => [1500.0, 1700.0, 1630.0], 'margin' => [500.0, 600.0, 550.0]], 'stock' => []], 200),
+        '*/shops/*/goals*' => Http::response(['goals' => $goals ?? [
+            ['id' => 1, 'name' => 'CA mensuel', 'metric' => 'revenue', 'kind' => 'recurring', 'period' => 'month', 'target' => 60000,
+                'current_period' => ['period_start' => '2026-10-01', 'period_end' => '2026-10-31', 'target' => 60000, 'is_upcoming' => false, 'actual' => 40820, 'projected' => 61400, 'expected_to_date' => 36600, 'percent' => 68, 'status' => 'on_track']],
+        ]], 200),
         '*/stock-depletion*' => Http::response([
             'stats' => $stockStats ?? ['total_products' => 214, 'out_of_stock' => 1, 'critical' => 3, 'avg_days_until_stockout' => 12, 'total_stock_value' => 45000.0],
             'products' => [],
         ], 200),
-        '*/segments/stats*' => Http::response([
-            'segments' => $segments ?? [
-                ['name' => 'vip', 'customers_count' => 128],
-                ['name' => 'at_risk', 'customers_count' => 6],
-            ],
-        ], 200),
-        '*/alerts*' => Http::response(['alerts' => $alerts ?? [
-            ['id' => 1, 'severity' => 'critical', 'title' => 'Anomalie détectée', 'message' => 'Ventes en baisse de 34%.', 'created_at' => now()->subHours(2)->toIso8601String()],
+        '*/restock*' => Http::response(['suggestions' => $restock ?? [
+            ['product_id' => 42, 'days_until_stockout' => 4, 'demand_30d' => 90, 'sale_price' => 30.0],
         ]], 200),
+        '*/alerts/stats*' => Http::response(['stats' => ['total' => 9, 'unread' => 4]], 200),
+        '*/orders*' => Http::response(['orders' => $orders ?? [
+            ['id' => 1, 'valid' => true, 'total_paid_tax_excl' => 100.0, 'order_date' => today()->setTime(9, 15)->toIso8601String()],
+            ['id' => 2, 'valid' => true, 'total_paid_tax_excl' => 50.0, 'order_date' => today()->setTime(9, 40)->toIso8601String()],
+            ['id' => 3, 'valid' => false, 'total_paid_tax_excl' => 999.0, 'order_date' => today()->setTime(10, 0)->toIso8601String()],
+        ], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 100, 'total' => 3]], 200),
         '*/shops*' => Http::response(['shops' => $shops ?: [
             ['id' => 'shop-1', 'name' => 'Ma Boutique', 'sync_status' => 'idle', 'sync_error' => null],
         ]], 200),
     ]);
 }
 
-it('shows the dashboard tab bar and KPI data', function () {
+it('shows the hero, KPI tiles and the cards from the mockup', function () {
+    Carbon::setTestNow(Carbon::parse('2026-10-19 15:00:00'));
+    LocalState::current()->update(['shop_id' => 'shop-1']);
     fakeDashboardEndpoints();
 
     Native::visit('/dashboard')
         ->assertHasTab('Accueil')
         ->assertTabActive('Accueil')
-        ->assertSee('320,50') // revenue_today, formatted
-        ->assertSee('87 000') // forecast_30d
-        ->assertSee('92') // confidence
-        ->assertSee('3') // critical stock count
-        ->assertSee('128') // vip count
-        ->assertSee('Anomalie détectée'); // recent alert title
+        ->assertSee('Vue d\'ensemble')
+        ->assertSee('321 €') // revenue_today, rounded
+        ->assertSee('72 % atteint')
+        ->assertSee('74,10') // panier moyen
+        ->assertSee('−2,1 % vs lun. dernier')
+        ->assertSee('+9,8 % vs sem. préc.')
+        ->assertSee('CA mensuel')
+        ->assertSee('En bonne voie')
+        ->assertSee('Journée solide')
+        ->assertSee('Comprendre')
+        ->assertSee('Agir')
+        ->assertSee('Point d’attention')
+        ->assertSee('Bougie Figuier 220 g')
+        ->assertSee('CA sur 30 jours')
+        ->assertSee('4 830') // 30-day total
+        ->assertSee('Black Friday')
+        ->assertSee('dans 39 jours');
 });
 
-// The actual motivating scenario for LumexioApi's GET cache: quickly
-// switching away from and back to a tab remounts the screen (mount() runs
-// again), but within the short TTL window it should replay cached
-// responses instead of re-hitting the network — this is what makes fast
-// tab-switching cheap while refresh() (tested above) still always refetches.
+it('buckets the day\'s valid orders by hour for the hero bars', function () {
+    Carbon::setTestNow(Carbon::parse('2026-10-19 15:00:00'));
+    fakeDashboardEndpoints();
+
+    $hours = Native::test(Dashboard::class)->get('hourlyRevenue');
+
+    expect($hours)->toHaveCount(24)
+        ->and($hours[9])->toBe(150.0)
+        ->and($hours[10])->toBe(0.0); // the invalid order is not counted
+});
+
+it('estimates the CA threatened by 7-day ruptures from restock demand', function () {
+    fakeDashboardEndpoints();
+
+    // 3 days out of stock within the week × 3/day × 30 € = 270 €.
+    expect(Native::test(Dashboard::class)->get('threatenedRevenue'))->toBe(270.0);
+});
+
+it('caches the unread alert count for the header bell', function () {
+    fakeDashboardEndpoints();
+
+    Native::test(Dashboard::class);
+
+    expect(LocalState::current()->fresh()->unread_alert_count)->toBe(4);
+});
+
+it('opens a product insight on its stock item', function () {
+    fakeDashboardEndpoints();
+
+    $screen = Native::test(Dashboard::class);
+    $screen->call('openInsight', 'act-0');
+
+    $screen->assertNavigatedTo('/stock/item/product/42');
+});
+
 it('serves a second mount within the cache TTL from cache instead of refetching', function () {
     fakeDashboardEndpoints();
 
     Native::visit('/dashboard');
+    $firstMount = Http::recorded()->count();
     Native::visit('/dashboard');
 
-    Http::assertSentCount(8); // one dashboard-area round trip total, not two
+    expect(Http::recorded()->count())->toBe($firstMount);
 });
 
 it('refetches data on pull-to-refresh', function () {
     fakeDashboardEndpoints();
 
-    // refresh() (bound to pull-to-refresh) always busts the short-lived GET
-    // cache before reloading, so it actually re-hits the network instead of
-    // replaying mount()'s cached responses.
-    Native::visit('/dashboard')->call('refresh');
+    $screen = Native::visit('/dashboard');
+    $firstMount = Http::recorded()->count();
+    $screen->call('refresh');
 
-    Http::assertSentCount(16); // 8 dashboard-area calls (incl. auth/me) on mount, 8 on refresh — same total as before Slice C, different endpoint mix (forecasts/stock-depletion/segments/alerts replaced charts/recent-orders/low-stock/top-products).
+    expect(Http::recorded()->count())->toBe($firstMount * 2);
 });
 
 it('is fully accessible', function () {
@@ -217,299 +271,52 @@ it('switches to yesterday and re-fetches metrics with day=yesterday', function (
 it('reuses cached responses when switching day scope back and forth, instead of busting the whole cache', function () {
     // Regression guard: setDayScope() used to delegate to refresh(), which
     // bustApiCache()s indiscriminately — busting every endpoint's cache
-    // (not just the day-scoped ones) on every toggle tap. That made rapid
-    // today/yesterday switching always hit the network for all 8 endpoints,
-    // which is the slow-switching behaviour reported by the user. Only
-    // /dashboard/metrics and /dashboard/widgets vary with `day`; the other 6
-    // calls (auth/me, forecasts, stock-depletion, segments, alerts, shops)
-    // should replay from cache on every switch within the TTL, and toggling
-    // back to a day already fetched this session should replay that too.
+    // (not just the day-scoped ones) on every toggle tap. Only the
+    // day-scoped calls should go out on a switch; everything else replays
+    // from cache within the TTL, and toggling back to a day already
+    // fetched this session should replay that too.
     Carbon::setTestNow(Carbon::parse('2026-08-14 15:00:00'));
     fakeDashboardEndpoints();
 
-    $screen = Native::visit('/dashboard'); // day=today, 8 calls
+    $screen = Native::visit('/dashboard'); // day=today
 
-    $screen->call('setDayScope', 0); // day=yesterday: 2 new calls (metrics, widgets), 6 replayed from cache
-    Http::assertSentCount(10);
+    $mountCalls = Http::recorded()->count();
 
-    $screen->call('setDayScope', 1); // back to day=today: already cached from mount, 0 new calls
-    Http::assertSentCount(10);
+    $screen->call('setDayScope', 0); // day=yesterday: only the day-scoped calls go out
+    $yesterdayCalls = Http::recorded()->count() - $mountCalls;
+    expect($yesterdayCalls)->toBe(5); // metrics, widgets, insights, top-products, orders
+
+    $screen->call('setDayScope', 1); // back to day=today: already cached from mount
+    expect(Http::recorded()->count())->toBe($mountCalls + $yesterdayCalls);
 });
 
-it('shows a two-option day-scope toggle bound to setDayScope', function () {
-    fakeDashboardEndpoints();
-
-    Native::visit('/dashboard')
-        ->assertElement('button_group', fn (array $n): bool => ($n['props']['on_change'] ?? null) === callbackIdFor('setDayScope'));
-});
-
-it('re-fetches metrics with day=yesterday when the on-device toggle fires a real change event', function () {
-    // Regression guard for the @press-on-Chip trap documented in this repo's
-    // git history: a bound on_change id alone doesn't prove the tap works.
-    // This drives the actual NativeComponent::dispatch() path (the harness's
-    // `fireEvent` primitive, same as a real device tap) instead of calling
-    // setDayScope() directly, so it would fail if setDayScope(int $index)
-    // ever stopped receiving the tapped index as an argument.
-    // Frozen to the afternoon so the default day scope is "today" — otherwise
-    // this fires before 14:00, the mount default is already "yesterday", and
-    // the guard below would pass without the tap having done anything.
+it('switches to yesterday when the "Hier" segment is pressed', function () {
     Carbon::setTestNow(Carbon::parse('2026-08-14 15:00:00'));
     fakeDashboardEndpoints();
 
     $screen = Native::visit('/dashboard');
-    $screen->fireEvent('dashboard-day-scope', $screen::EVENT_TAB_CHANGE, ['value' => 0]);
+    expect(findNodeByRef($screen->tree(), 'dashboard-day-scope-0')['on_press'] ?? null)->toBe(callbackIdFor('setDayScope(0)'));
+
+    $screen->press('dashboard-day-scope-0');
 
     expect($screen->get('dayScope'))->toBe(0);
     Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/metrics')
         && ($request['day'] ?? null) === 'yesterday');
 });
 
-it('switches the hero card day label from CA aujourd\'hui to CA d\'hier when dayScope changes', function () {
-    // Asserted on the label's own `ref`, not a plain assertSee — the
-    // button-group toggle's own :options="['Hier', 'Aujourd\'hui']" already
-    // renders those literal strings elsewhere on this screen, so a
-    // substring assertion would pass vacuously even if the hero label were
-    // still hardcoded. Copy per the mockup (line 82): "CA {{dayLabelLower}}".
-    // Frozen to the afternoon so the default day scope is "today" (see the
-    // DAY_SWITCH_HOUR heuristic) — this test is about toggling, not defaults.
+it('switches the hero card day label when dayScope changes', function () {
     Carbon::setTestNow(Carbon::parse('2026-08-14 15:00:00'));
     fakeDashboardEndpoints();
 
     $screen = Native::visit('/dashboard');
 
     $screen->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-hero-day-label'
-        && ($n['props']['text'] ?? null) === "CA aujourd'hui");
+        && ($n['props']['text'] ?? null) === 'CA aujourd’hui');
 
     $screen->call('setDayScope', 0);
 
     $screen->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-hero-day-label'
-        && ($n['props']['text'] ?? null) === "CA d'hier");
-});
-
-it('fetches widgets scoped to the current day and stores them', function () {
-    // Frozen to the afternoon so the default day scope is "today" — otherwise
-    // the mount fetch would already be day=yesterday and the assertion below
-    // would pass without setDayScope() having triggered a re-fetch.
-    Carbon::setTestNow(Carbon::parse('2026-08-14 15:00:00'));
-    fakeDashboardEndpoints(widgets: ['day' => 'today', 'date' => today()->toDateString(), 'ca_forecast_percent' => 62.5, 'ca_forecast_predicted' => 800.0, 'avg_cart' => 45.0, 'avg_cart_comparison' => 40.0, 'avg_cart_change' => 12.5, 'new_customers' => 3, 'week_revenue' => 1200.0, 'week_trend' => 8.0]);
-
-    $screen = Native::test(Dashboard::class);
-
-    expect($screen->get('widgets')['ca_forecast_percent'])->toBe(62.5);
-
-    $screen->call('setDayScope', 0);
-
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/widgets')
-        && ($request['day'] ?? null) === 'yesterday');
-});
-
-it('shows a positive hero delta vs the day forecast', function () {
-    fakeDashboardEndpoints(widgets: [
-        'day' => 'today', 'date' => today()->toDateString(), 'ca_forecast_percent' => 112.0,
-        'ca_forecast_predicted' => 286.0, 'avg_cart' => 45.0, 'avg_cart_comparison' => 40.0,
-        'avg_cart_change' => 12.5, 'new_customers' => 3, 'week_revenue' => 1200.0, 'week_trend' => 8.0,
-    ]);
-
-    $screen = Native::test(Dashboard::class);
-
-    expect($screen->instance()->heroDeltaPercent())->toBe(12.0);
-    // Mock (line 85 / 832): "↑ 12%" — an arrow, not a "+" sign.
-    $screen->assertSee('↑ 12%');
-});
-
-it('shows a negative hero delta vs the day forecast', function () {
-    fakeDashboardEndpoints(widgets: [
-        'day' => 'today', 'date' => today()->toDateString(), 'ca_forecast_percent' => 88.0,
-        'ca_forecast_predicted' => 364.0, 'avg_cart' => 45.0, 'avg_cart_comparison' => 40.0,
-        'avg_cart_change' => 12.5, 'new_customers' => 3, 'week_revenue' => 1200.0, 'week_trend' => 8.0,
-    ]);
-
-    $screen = Native::test(Dashboard::class);
-
-    expect($screen->instance()->heroDeltaPercent())->toBe(-12.0);
-    // The mock hardcodes "↑" and never demonstrates a down day, but
-    // heroDeltaPercent() can go negative — the arrow must flip, not lie.
-    $screen->assertSee('↓ 12%');
-});
-
-it('normalizes a delta that rounds to zero so it never renders as a down arrow', function () {
-    // ca_forecast_percent=99.8 gives a raw delta of -0.2 — without the
-    // abs(...) < 0.5 normalization in heroDeltaPercent(), number_format on
-    // that raw value would render a "↓ 0%" in destructive red, which is
-    // cosmetically wrong (this isn't the "no forecast" case, which is
-    // already handled separately by the null gate above). heroDeltaPercent()
-    // normalizes to 0.0, and the blade's `>= 0` branch treats that as "up".
-    fakeDashboardEndpoints(widgets: [
-        'day' => 'today', 'date' => today()->toDateString(), 'ca_forecast_percent' => 99.8,
-        'ca_forecast_predicted' => 300.0, 'avg_cart' => 45.0, 'avg_cart_comparison' => 40.0,
-        'avg_cart_change' => 12.5, 'new_customers' => 3, 'week_revenue' => 1200.0, 'week_trend' => 8.0,
-    ]);
-
-    $screen = Native::test(Dashboard::class);
-
-    expect($screen->instance()->heroDeltaPercent())->toBe(0.0);
-    $screen->assertSee('↑ 0%')->assertDontSee('↓ 0%');
-});
-
-it('hides the hero delta when the day forecast is unavailable', function () {
-    fakeDashboardEndpoints(widgets: [
-        'day' => 'today', 'date' => today()->toDateString(), 'ca_forecast_percent' => null,
-        'ca_forecast_predicted' => 0.0, 'avg_cart' => 45.0, 'avg_cart_comparison' => 40.0,
-        'avg_cart_change' => 12.5, 'new_customers' => 3, 'week_revenue' => 1200.0, 'week_trend' => 8.0,
-    ]);
-
-    $screen = Native::test(Dashboard::class);
-
-    expect($screen->instance()->heroDeltaPercent())->toBeNull();
-    $tree = $screen->tree();
-    expect(findNodeByRef($tree, 'dashboard-hero-delta'))->toBeNull();
-});
-
-it('renders the 3 new KPI cards with their sub-labels', function () {
-    fakeDashboardEndpoints(
-        summary: ['forecast_30d' => 87000.0, 'forecast_7d' => 20300.0, 'confidence' => 92, 'historical_7d' => 19000.0, 'historical_30d' => 84000.0, 'trend' => 'up'],
-        stockStats: ['total_products' => 214, 'out_of_stock' => 1, 'critical' => 3, 'avg_days_until_stockout' => 12, 'total_stock_value' => 45000.0],
-        segments: [['name' => 'vip', 'customers_count' => 128], ['name' => 'at_risk', 'customers_count' => 6]],
-    );
-
-    $screen = Native::test(Dashboard::class);
-
-    expect($screen->instance()->forecast30d())->toBe(87000.0);
-    expect($screen->instance()->forecastConfidence())->toBe(92);
-    expect($screen->instance()->criticalStockCount())->toBe(3);
-    expect($screen->instance()->vipCount())->toBe(128);
-    expect($screen->instance()->atRiskCount())->toBe(6);
-
-    $screen->assertSee('87 000')->assertSee('92')->assertSee('128');
-
-    // assertSee('3') and assertSee('6') are satisfied by unrelated text
-    // elsewhere on the screen (e.g. '3' also appears in '320,50 €'), so they
-    // don't actually prove the critical-stock/at-risk KPI values render
-    // correctly. Assert on the rendered elements themselves instead.
-    $screen->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-kpi-critical-stock'
-        && ($n['props']['text'] ?? null) === '3');
-    $screen->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-kpi-at-risk'
-        && ($n['props']['text'] ?? null) === '6 à risque');
-});
-
-it('lays out the KPI cards as the mock does: forecast alone on its own row, ruptures + VIP sharing the next row', function () {
-    // Mock's kpis array (line 838) gives "Prévision 30j" grid-column: span 2
-    // (full width, alone on row 1) with "Ruptures prévues" and "Clients VIP"
-    // sharing row 2 — not a 2-up/1-alone split.
-    fakeDashboardEndpoints();
-
-    $tree = Native::test(Dashboard::class, layout: TabsLayout::class)->tree();
-
-    $forecastRow = findNodeByRef($tree, 'dashboard-kpi-row-forecast');
-    $secondaryRow = findNodeByRef($tree, 'dashboard-kpi-row-secondary');
-
-    expect($forecastRow)->not->toBeNull();
-    expect($secondaryRow)->not->toBeNull();
-    expect(findNodeByRef($forecastRow, 'dashboard-kpi-forecast-30d'))->not->toBeNull();
-    expect(findNodeByRef($forecastRow, 'dashboard-kpi-critical-stock'))->toBeNull();
-    expect(findNodeByRef($secondaryRow, 'dashboard-kpi-critical-stock'))->not->toBeNull();
-    expect(findNodeByRef($secondaryRow, 'dashboard-kpi-vip'))->not->toBeNull();
-});
-
-it('colors the "Ruptures prévues" sub-label with the accent token, matching the mock\'s warning tone', function () {
-    // Mock (line 839): subColor: oklch(0.7 0.17 55) — the same hue as
-    // config('native-ui.theme.light.accent') (#EC7C0E), not the neutral
-    // on-surface-variant gray the KPI card's other sub-labels use.
-    fakeDashboardEndpoints();
-
-    $screen = Native::test(Dashboard::class);
-
-    $screen->assertElement('text', fn (array $n): bool => ($n['props']['text'] ?? null) === 'Sous 7 jours'
-        && ($n['props']['color'] ?? null) === theme('accent'));
-});
-
-it('shows the alert timestamp on each recent-alert row', function () {
-    // Mock (line 110): {{a.time}} — the recent-alert card has a third
-    // line under the title/message. Mirrors alerts.blade.php's own
-    // d/m/Y H:i formatting of created_at for consistency across screens.
-    fakeDashboardEndpoints(alerts: [
-        ['id' => 1, 'severity' => 'critical', 'title' => 'Anomalie détectée', 'message' => 'Ventes en baisse de 34%.', 'created_at' => '2026-08-14T10:00:00+00:00'],
-    ]);
-
-    Native::visit('/dashboard')->assertSee(Carbon::parse('2026-08-14T10:00:00+00:00')->format('d/m/Y H:i'));
-});
-
-it('looks up VIP and at-risk counts by segment name, not array position', function () {
-    // Segments returned out of the "expected" order — proves the lookup is by
-    // name, not index, since a naive $segments[0]/$segments[1] would swap these.
-    fakeDashboardEndpoints(segments: [
-        ['name' => 'at_risk', 'customers_count' => 9],
-        ['name' => 'vip', 'customers_count' => 200],
-    ]);
-
-    $screen = Native::test(Dashboard::class);
-
-    expect($screen->instance()->vipCount())->toBe(200);
-    expect($screen->instance()->atRiskCount())->toBe(9);
-});
-
-it('defaults VIP and at-risk counts to zero when the segment is absent', function () {
-    fakeDashboardEndpoints(segments: []);
-
-    $screen = Native::test(Dashboard::class);
-
-    expect($screen->instance()->vipCount())->toBe(0);
-    expect($screen->instance()->atRiskCount())->toBe(0);
-});
-
-it('shows the 3 most recent alerts with an empty state when there are none', function () {
-    fakeDashboardEndpoints(alerts: []);
-
-    Native::visit('/dashboard')->assertSee('Aucune alerte récente.');
-
-    // Wire-level backstop for the /alerts request's per_page=3 cap — mirrors
-    // this file's own convention of asserting /dashboard/widgets's `day` param
-    // via Http::assertSent(...). Without this, a future edit that drops or
-    // renames the param would silently make Accueil (the app's default
-    // landing screen) render the server's full alert list with nothing
-    // failing, since dashboard.blade.php has no client-side take(3) backstop.
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/alerts')
-        && ($request['per_page'] ?? null) === 3);
-});
-
-it('navigates to the alerts tab from "Tout voir"', function () {
-    fakeDashboardEndpoints();
-
-    $screen = Native::test(Dashboard::class);
-    $screen->call('goAlerts');
-
-    $screen->assertNavigatedTo('/alerts');
-});
-
-it('wires the "Tout voir" pressable to goAlerts', function () {
-    // Element::toArray() registers `@press`'s pressMethod as a top-level
-    // `on_press` field regardless of whether the element type actually
-    // reads it (the same trap documented for the now-deleted chart-bar
-    // `@press`/selectBar tests) — so this only proves something if the id
-    // is compared against the exact registered callback, not just isset().
-    // Neither this file's other goAlerts() tests nor the header bell's own
-    // test ever touch this specific element, so a broken/misspelled @press
-    // binding on dashboard-alerts-see-all would otherwise go undetected.
-    fakeDashboardEndpoints();
-
-    Native::visit('/dashboard')
-        ->assertElement('pressable', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-alerts-see-all'
-            && ($n['on_press'] ?? null) === callbackIdFor('goAlerts'));
-});
-
-it('shows a generic error instead of crashing when the forecasts endpoint returns a 500', function () {
-    Http::fake([
-        '*/auth/me*' => Http::response(['user' => ['name' => 'Test User', 'email' => 'test@example.test']], 200),
-        '*/dashboard/metrics*' => Http::response(['metrics' => ['revenue_today' => 320.5, 'orders_today' => 4, 'revenue_period' => 8450.0, 'orders_period' => 96, 'avg_order_value' => 88.02, 'products_count' => 214, 'low_stock_count' => 6, 'customers_count' => 312]], 200),
-        '*/dashboard/widgets*' => Http::response(['widgets' => ['day' => 'today', 'date' => today()->toDateString(), 'ca_forecast_percent' => 62.5, 'ca_forecast_predicted' => 800.0, 'avg_cart' => 45.0, 'avg_cart_comparison' => 40.0, 'avg_cart_change' => 12.5, 'new_customers' => 3, 'week_revenue' => 1200.0, 'week_trend' => 8.0]], 200),
-        '*/forecasts*' => Http::response(['message' => 'Server Error'], 500),
-        '*/stock-depletion*' => Http::response(['stats' => ['total_products' => 0, 'out_of_stock' => 0, 'critical' => 0, 'avg_days_until_stockout' => 0, 'total_stock_value' => 0], 'products' => []], 200),
-        '*/segments/stats*' => Http::response(['segments' => []], 200),
-        '*/alerts*' => Http::response(['alerts' => []], 200),
-        '*/shops*' => Http::response(['shops' => []], 200),
-    ]);
-
-    Native::visit('/dashboard')->assertSee('Server Error');
+        && ($n['props']['text'] ?? null) === 'CA hier');
 });
 
 it('opens and closes the shop switcher sheet, loading shops on open', function () {
@@ -628,16 +435,11 @@ it('renders the shop switcher sheet with each shop and highlights the active one
     expect($row1['style']['bg_color'] ?? null)
         ->not->toBe($row2['style']['bg_color'] ?? null);
 
-    // Each shop row carries its own logo image node, per the mockup
-    // (line ~455) — same config('lumexio.asset_url') pattern as the header
-    // shop pill and Login::logoUrl().
-    expect(findNodeByRef($tree, 'shop-switcher-row-shop-1-logo'))->not->toBeNull();
-    expect(findNodeByRef($tree, 'shop-switcher-row-shop-2-logo'))->not->toBeNull();
+    // Only the active shop carries the check badge.
+    expect(findNodeByRef($tree, 'shop-switcher-row-shop-1-check'))->not->toBeNull();
+    expect(findNodeByRef($tree, 'shop-switcher-row-shop-2-check'))->toBeNull();
 
-    // Mock (line 464): a presentational "+ Ajouter une boutique" affordance
-    // below the shop list — no onClick in the mock either, so no wired
-    // action is required here for parity.
-    expect(findNodeByRef($tree, 'shop-switcher-add-shop'))->not->toBeNull();
+    expect(findNodeByRef($tree, 'shop-switcher-add-shop'))->toBeNull();
 });
 
 it('renders the account sheet with the user name and email', function () {
@@ -705,6 +507,7 @@ it('registers a newly generated push token with the API', function () {
     PushNotifications::shouldReceive('getToken')->andReturn(null);
     Device::shouldReceive('getId')->andReturn('device-abc');
     System::shouldReceive('isIos')->andReturn(true);
+    System::shouldReceive('isDarkMode')->andReturn(false);
     Http::fake(['*/auth/push-token' => Http::response(['message' => 'OK'], 200)]);
 
     $screen = Native::test(Dashboard::class);
@@ -738,6 +541,7 @@ it('registers a push token that arrived while the screen was off the stack', fun
     PushNotifications::shouldReceive('getToken')->andReturn('token-recovered');
     Device::shouldReceive('getId')->andReturn('device-abc');
     System::shouldReceive('isIos')->andReturn(true);
+    System::shouldReceive('isDarkMode')->andReturn(false);
     Http::fake(['*/auth/push-token' => Http::response(['message' => 'OK'], 200)]);
 
     Native::test(Dashboard::class);

@@ -101,6 +101,8 @@ class LumexioApi
         }
 
         return match (true) {
+            // A mutation may answer 204 No Content; a read never should.
+            $method !== 'get' && $response->successful() && trim($response->body()) === '' => [],
             $response->successful() => is_array($body = $response->json())
                 ? $body
                 : throw new ServerErrorApiException('Une erreur est survenue. Réessaie plus tard.'),
@@ -109,7 +111,7 @@ class LumexioApi
                 fn () => LocalState::current()->clearToken()
             ),
             $response->status() === 403 => throw new ProRequiredApiException(
-                $this->messageOrDefault($response, 'Fonctionnalité réservée au plan Pro.')
+                $this->messageOrDefault($response, 'Fonctionnalité non incluse dans votre plan.')
             ),
             $response->status() === 422 => throw new ValidationApiException(
                 $this->messageOrDefault($response, 'Erreur de validation.'),

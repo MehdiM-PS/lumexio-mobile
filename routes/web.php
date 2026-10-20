@@ -1,21 +1,33 @@
 <?php
 
 use App\NativeComponents\Layouts\TabsLayout;
+use App\NativeComponents\Screens\AbandonedCarts;
+use App\NativeComponents\Screens\Acquisition;
 use App\NativeComponents\Screens\Alerts;
 use App\NativeComponents\Screens\Boot;
+use App\NativeComponents\Screens\Customers;
 use App\NativeComponents\Screens\Dashboard;
 use App\NativeComponents\Screens\Forecasts;
+use App\NativeComponents\Screens\GoalForm;
+use App\NativeComponents\Screens\Goals;
 use App\NativeComponents\Screens\ItemDetail;
 use App\NativeComponents\Screens\Login;
 use App\NativeComponents\Screens\OrderDetail;
 use App\NativeComponents\Screens\Orders;
 use App\NativeComponents\Screens\Profile;
 use App\NativeComponents\Screens\Recommendations;
+use App\NativeComponents\Screens\Restock;
 use App\NativeComponents\Screens\Sales;
+use App\NativeComponents\Screens\Security;
 use App\NativeComponents\Screens\SelectShop;
 use App\NativeComponents\Screens\Stock;
+use App\NativeComponents\Screens\StockTrends;
+use App\NativeComponents\Screens\Subscription;
 use App\NativeComponents\Screens\SupplierForm;
 use App\NativeComponents\Screens\SupplierOrderDetail;
+use App\NativeComponents\Screens\SupplierOrderForm;
+use App\NativeComponents\Screens\SupplierOrders;
+use App\NativeComponents\Screens\Suppliers;
 use Illuminate\Support\Facades\Route;
 
 Route::native('/', Boot::class);
@@ -23,17 +35,31 @@ Route::native('/login', Login::class);
 Route::native('/shops/select', SelectShop::class);
 Route::native('/stock/item/{type}/{id}', ItemDetail::class);
 Route::native('/profile', Profile::class);
+Route::native('/profile/security', Security::class);
+Route::native('/subscription', Subscription::class);
+Route::native('/alerts', Alerts::class);
+Route::native('/sales/goals/create', GoalForm::class);
+Route::native('/sales/goals/{id}/edit', GoalForm::class);
 Route::native('/orders/{id}', OrderDetail::class);
+Route::native('/supplier-orders/create', SupplierOrderForm::class);
+Route::native('/supplier-orders/{id}/edit', SupplierOrderForm::class);
 Route::native('/supplier-orders/{id}', SupplierOrderDetail::class);
 Route::native('/suppliers/create', SupplierForm::class);
 Route::native('/suppliers/{id}', SupplierForm::class);
 
 Route::nativeGroup(TabsLayout::class, function () {
     Route::native('/dashboard', Dashboard::class);
-    Route::native('/forecasts', Forecasts::class);
     Route::native('/sales', Sales::class);
+    Route::native('/sales/orders', Orders::class);
+    Route::native('/sales/customers', Customers::class);
+    Route::native('/sales/carts', AbandonedCarts::class);
+    Route::native('/sales/goals', Goals::class);
+    Route::native('/sales/acquisition', Acquisition::class);
     Route::native('/stock', Stock::class);
-    Route::native('/orders', Orders::class);
+    Route::native('/stock/restock', Restock::class);
+    Route::native('/stock/supplier-orders', SupplierOrders::class);
+    Route::native('/stock/trends', StockTrends::class);
+    Route::native('/stock/suppliers', Suppliers::class);
+    Route::native('/forecasts', Forecasts::class);
     Route::native('/recommendations', Recommendations::class);
-    Route::native('/alerts', Alerts::class);
 });

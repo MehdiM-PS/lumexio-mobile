@@ -7,6 +7,11 @@ use App\Services\LumexioApi;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 
+/**
+ * Compte: name/email (the current password is only required to change the
+ * email, which then waits for confirmation). No appearance picker: the app
+ * always follows the system appearance (see MISSING_API_ENDPOINTS.md).
+ */
 class Profile extends NativeComponent
 {
     use HandlesApiErrors;
@@ -15,15 +20,13 @@ class Profile extends NativeComponent
 
     public string $emailInput = '';
 
-    public bool $saving = false;
-
     public string $currentPasswordInput = '';
 
-    public string $newPasswordInput = '';
+    public ?string $pendingEmail = null;
 
-    public string $newPasswordConfirmationInput = '';
+    public bool $saving = false;
 
-    public bool $savingPassword = false;
+    public bool $saved = false;
 
     public function mount(): void
     {
@@ -31,8 +34,14 @@ class Profile extends NativeComponent
 
         $data = $this->callApi(fn () => app(LumexioApi::class)->get('/auth/me'));
 
-        $this->nameInput = $data['user']['name'] ?? '';
-        $this->emailInput = $data['user']['email'] ?? '';
+        $this->fill($data['user'] ?? []);
+    }
+
+    private function fill(array $user): void
+    {
+        $this->nameInput = $user['name'] ?? $this->nameInput;
+        $this->emailInput = $user['email'] ?? $this->emailInput;
+        $this->pendingEmail = $user['pending_email'] ?? null;
     }
 
     public function save(): void
@@ -40,37 +49,45 @@ class Profile extends NativeComponent
         $this->resetApiError();
         $this->saving = true;
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->patch('/auth/profile', [
+        $data = $this->callApi(fn () => app(LumexioApi::class)->patch('/auth/profile', array_filter([
             'name' => $this->nameInput,
             'email' => $this->emailInput,
-        ]));
+            'current_password' => $this->currentPasswordInput ?: null,
+        ])));
 
         if ($data !== null) {
-            $this->nameInput = $data['user']['name'] ?? $this->nameInput;
-            $this->emailInput = $data['user']['email'] ?? $this->emailInput;
+            $this->fill($data['user'] ?? []);
+            $this->currentPasswordInput = '';
+            $this->saved = true;
         }
 
         $this->saving = false;
     }
 
-    public function changePassword(): void
+    public function updatedNameInput(): void
+    {
+        $this->saved = false;
+    }
+
+    public function updatedEmailInput(): void
+    {
+        $this->saved = false;
+    }
+
+    public function cancelPendingEmail(): void
     {
         $this->resetApiError();
-        $this->savingPassword = true;
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->patch('/auth/password', [
-            'current_password' => $this->currentPasswordInput,
-            'password' => $this->newPasswordInput,
-            'password_confirmation' => $this->newPasswordConfirmationInput,
-        ]));
+        $data = $this->callApi(fn () => app(LumexioApi::class)->delete('/auth/profile/pending-email'));
 
         if ($data !== null) {
-            $this->currentPasswordInput = '';
-            $this->newPasswordInput = '';
-            $this->newPasswordConfirmationInput = '';
+            $this->pendingEmail = null;
         }
+    }
 
-        $this->savingPassword = false;
+    public function goSecurity(): void
+    {
+        $this->navigate('/profile/security');
     }
 
     public function accountInitialsFor(string $name): string

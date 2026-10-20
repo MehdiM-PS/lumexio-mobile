@@ -9,7 +9,7 @@ class LocalState extends Model
 {
     protected $table = 'local_state';
 
-    protected $fillable = ['token', 'shop_id', 'active_shop_name', 'unread_alert_count', 'push_token'];
+    protected $fillable = ['token', 'shop_id', 'active_shop_name', 'active_shop_currency', 'unread_alert_count', 'open_recommendation_count', 'push_token'];
 
     protected function casts(): array
     {
@@ -36,7 +36,9 @@ class LocalState extends Model
             'token' => null,
             'shop_id' => null,
             'active_shop_name' => null,
+            'active_shop_currency' => 'EUR',
             'unread_alert_count' => 0,
+            'open_recommendation_count' => 0,
             'push_token' => null,
         ]);
     }

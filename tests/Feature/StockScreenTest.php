@@ -1,108 +1,180 @@
 <?php
 
+use App\NativeComponents\Screens\Restock;
 use App\NativeComponents\Screens\Stock;
+use App\NativeComponents\Screens\SupplierOrderForm;
+use App\NativeComponents\Screens\SupplierOrders;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
 
-// The 5-tab bar no longer has a Stock entry (TabsLayout was restructured to
-// Accueil/Prévisions/Ventes/Reco/Alertes). This is deliberate and final for
-// this redesign: /stock stays registered inside TabsLayout's nativeGroup so
-// the account sheet's Stock/Fournisseurs rows still resolve and the screen
-// keeps the shared chrome — it just has no tab of its own, so no tab
-// highlights as active while it's on screen.
-//
-// Every test in this file mounts Stock, whose mount() calls
-// HasHeaderChrome::loadCurrentUser() — so each Http::fake() block below must
-// stub '*/auth/me*'. Unstubbed, it is a stray request (see tests/Pest.php).
-it('shows the shared tab bar, with no tab of its own', function () {
+afterEach(function () {
+    Carbon::setTestNow();
+});
+
+beforeEach(function () {
+    Carbon::setTestNow(Carbon::parse('2026-10-19 10:00:00'));
+});
+
+function stockPrediction(array $overrides = []): array
+{
+    return array_merge([
+        'id' => 1, 'name' => 'Bougie Figuier 220 g', 'reference' => 'BF-220', 'quantity' => 18, 'low_stock_threshold' => 20,
+        'days_until_stockout' => 4, 'demand_30d' => 135, 'recommended_reorder_quantity' => 240, 'recommended_reorder_date' => '2026-10-21',
+        'expected_quantity' => 0, 'wholesale_price' => 6.9,
+    ], $overrides);
+}
+
+function fakeStockScreenEndpoints(array $products = [], array $variants = [], array $suggestions = []): void
+{
     Http::fake([
         '*/auth/me*' => Http::response(['user' => ['name' => 'Test User', 'email' => 'test@example.test']], 200),
-        '*/alerts/stock-overview*' => Http::response(['stats' => ['total' => 0, 'low_stock' => 0, 'out_of_stock' => 0], 'valuation' => ['total_value' => 0, 'total_quantity' => 0]], 200),
-        '*/alerts*' => Http::response(['alerts' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/products/variants*' => Http::response(['variants' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/products*' => Http::response(['products' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
+        '*/alerts/stock-overview*' => Http::response(['stats' => ['total' => 223, 'low_stock' => 10, 'out_of_stock' => 2], 'valuation' => []], 200),
+        '*/stock-depletion*' => Http::response(['stats' => ['critical' => 3]], 200),
+        '*/stock-subscriptions*' => Http::response(['subscriptions' => [['product_id' => 2, 'product_variant_id' => null, 'subscriber_count' => 7]]], 200),
+        '*/products/variants*' => Http::response(['variants' => $variants], 200),
+        '*/products/categories*' => Http::response(['categories' => [['id' => 5, 'name' => 'Bougies']]], 200),
+        '*/products*' => Http::response(['products' => $products], 200),
+        '*/restock*' => Http::response(['suggestions' => $suggestions], 200),
+        '*/suppliers*' => Http::response(['suppliers' => ['data' => [['id' => 9, 'name' => 'Atelier Cire & Co'], ['id' => 10, 'name' => 'Verrerie du Sud']]]], 200),
+        '*/supplier-orders*' => Http::response(['order' => ['id' => 'new-1'], 'orders' => ['data' => [], 'pagination' => ['last_page' => 1]], 'stats' => ['total' => 24, 'pending' => 5, 'pending_value' => 6840, 'received_month' => 7]], 200),
+    ]);
+}
+
+function restockSuggestion(array $overrides = []): array
+{
+    return array_merge([
+        'product_id' => 1, 'product_variant_id' => null, 'name' => 'Bougie Figuier 220 g', 'reference' => 'BF-220',
+        'supplier_id' => 9, 'supplier_name' => 'Atelier Cire & Co', 'supplier_reference' => 'ACC-F220',
+        'current_stock' => 18, 'avg_monthly_sales' => 128, 'demand_30d' => 135, 'recommended_reorder_quantity' => 240,
+        'days_until_stockout' => 4, 'unit_cost' => 6.9, 'sale_price' => 25, 'commander_maintenant' => false,
+    ], $overrides);
+}
+
+it('shows the Stock tab with status cards and prediction rows', function () {
+    fakeStockScreenEndpoints([
+        stockPrediction(),
+        stockPrediction(['id' => 2, 'name' => 'Bougie Ambre 300 g', 'reference' => 'BA-300', 'quantity' => 0, 'days_until_stockout' => null, 'expected_quantity' => 120]),
     ]);
 
     Native::visit('/stock')
-        ->assertHasTab('Accueil')
-        ->assertMissingElement('bottom_nav_item', fn (array $n): bool => ($n['props']['label'] ?? null) === 'Stock');
+        ->assertTabActive('Stock')
+        ->assertSee('Produits actifs')
+        ->assertSee('223')
+        ->assertSee('Rupture < 7 j')
+        ->assertSee('Bougie Figuier 220 g')
+        ->assertSee('Urgent')
+        ->assertSee('4 j')
+        ->assertSee('dem. 30 j : 135')
+        ->assertSee('Commander avant le 21/10')
+        ->assertSee('+120 attendu')
+        ->assertSee('Commander maintenant')
+        ->assertSee('7 en attente');
 });
 
-it('shows the products tab by default and switches to alerts', function () {
-    Http::fake([
-        '*/auth/me*' => Http::response(['user' => ['name' => 'Test User', 'email' => 'test@example.test']], 200),
-        '*/alerts/stock-overview*' => Http::response(['stats' => ['total' => 0, 'low_stock' => 0, 'out_of_stock' => 0], 'valuation' => ['total_value' => 0, 'total_quantity' => 0]], 200),
-        '*/alerts*' => Http::response(['alerts' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/products/variants*' => Http::response(['variants' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/products*' => Http::response(['products' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-    ]);
-
-    Native::visit('/stock')
-        ->assertSee('Aucun produit trouvé.')
-        ->set('activeTab', 1)
-        ->assertSee('Aucune alerte.');
-});
-
-it('switches to the suppliers tab and mounts the nested StockSuppliersTab', function () {
-    Http::fake([
-        '*/auth/me*' => Http::response(['user' => ['name' => 'Test User', 'email' => 'test@example.test']], 200),
-        '*/alerts/stock-overview*' => Http::response(['stats' => ['total' => 0, 'low_stock' => 0, 'out_of_stock' => 0], 'valuation' => ['total_value' => 0, 'total_quantity' => 0]], 200),
-        '*/alerts*' => Http::response(['alerts' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/products/variants*' => Http::response(['variants' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/products*' => Http::response(['products' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/supplier-orders*' => Http::response(['orders' => ['data' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 20, 'total' => 0]], 'stats' => ['total' => 0, 'pending' => 0, 'pending_value' => 0.0, 'received_month' => 0]], 200),
-        '*/suppliers*' => Http::response(['suppliers' => ['data' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 20, 'total' => 0]]], 200),
-    ]);
-
-    Native::visit('/stock')
-        ->set('activeTab', 2)
-        ->assertElement('tab_row', fn (array $n): bool => ($n['ref'] ?? null) === 'stock-suppliers-subtabs');
-});
-
-// Stock.php gained `use HasHeaderChrome;` (plus HandlesApiErrors and a
-// mount() loading the account) so the shared header — now rendered via
-// TabsLayout::navBar() on every screen in its nativeGroup, Stock included —
-// has working buttons here instead of silently no-op'ing (NativeComponent's
-// press dispatch does a bare method_exists check and returns early when a
-// screen lacks the handler, rather than crashing).
-it('wires the shared header actions (shop switcher, account sheet, alerts) onto the screen', function () {
-    Http::fake([
-        '*/auth/me*' => Http::response(['user' => ['name' => 'Test User', 'email' => 'test@example.test']], 200),
-        '*/shops*' => Http::response(['shops' => []], 200),
-        '*/alerts/stock-overview*' => Http::response(['stats' => ['total' => 0, 'low_stock' => 0, 'out_of_stock' => 0], 'valuation' => ['total_value' => 0, 'total_quantity' => 0]], 200),
-        '*/alerts*' => Http::response(['alerts' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/products/variants*' => Http::response(['variants' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/products*' => Http::response(['products' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
+it('filters rows by status card', function () {
+    fakeStockScreenEndpoints([
+        stockPrediction(),
+        stockPrediction(['id' => 3, 'name' => 'Savon Lavande', 'days_until_stockout' => 38]),
     ]);
 
     $screen = Native::test(Stock::class);
+    $screen->press('stock-status-ok');
 
-    $screen->call('openShopSwitcher')
-        ->assertSet('shopSheetOpen', true);
-
-    $screen->call('openAccountSheet')
-        ->assertSet('accountSheetOpen', true)
-        ->assertSet('shopSheetOpen', false);
-
-    $screen->call('goAlerts')
-        ->assertNavigatedTo('/alerts');
+    $screen->assertSee('Savon Lavande')->assertDontSee('Bougie Figuier 220 g');
 });
 
-it('navigates to the item detail screen when a product row is selected', function () {
-    Http::fake([
-        '*/auth/me*' => Http::response(['user' => ['name' => 'Test User', 'email' => 'test@example.test']], 200),
-        '*/products/variants*' => Http::response(['variants' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
-        '*/products*' => Http::response(['products' => [
-            ['id' => 1, 'prestashop_id' => 1, 'name' => 'T-shirt', 'reference' => 'TS-1', 'quantity' => 10,
-                'low_stock_threshold' => 5, 'supplier_lead_time_days' => 7, 'price' => 20.0, 'price_ttc' => 24.0,
-                'price_ht_discounted' => null, 'price_ttc_discounted' => null, 'wholesale_price' => 10.0,
-                'is_active' => true, 'average_monthly_sales' => 3.0, 'days_until_stockout' => null,
-                'demand_30d' => null, 'recommended_reorder_quantity' => null, 'recommended_reorder_date' => null,
-                'expected_quantity' => 0, 'supplier_name' => null, 'category_name' => null],
-        ], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 1]], 200),
+it('opens a product on its item detail', function () {
+    fakeStockScreenEndpoints([stockPrediction()]);
+
+    Native::test(Stock::class)->press('stock-item-product-1')->assertNavigatedTo('/stock/item/product/1');
+});
+
+it('applies the category filter server-side', function () {
+    fakeStockScreenEndpoints([stockPrediction()]);
+
+    $screen = Native::test(Stock::class);
+    $screen->call('openFilters');
+    $screen->call('toggleCategory', 5);
+    $screen->press('stock-filters-apply');
+
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/products?') && in_array(5, (array) ($request['category_ids'] ?? [])));
+});
+
+it('groups restock suggestions by supplier and opens the prefilled form for one supplier', function () {
+    fakeStockScreenEndpoints(suggestions: [restockSuggestion(), restockSuggestion(['product_id' => 2, 'name' => 'Diffuseur Cèdre', 'supplier_id' => 10, 'supplier_name' => 'Verrerie du Sud'])]);
+
+    $screen = Native::visit('/stock/restock')
+        ->assertSee('2 produit(s) à réapprovisionner auprès de 2 fournisseur(s).')
+        ->assertSee('Atelier Cire & Co')
+        ->assertSee('240 à commander')
+        ->assertSee('1 656 € HT');
+
+    $screen->press('restock-toggle-p1');
+    expect($screen->instance()->cart()['count'])->toBe(1);
+
+    $screen->press('restock-create');
+
+    $screen->assertNavigatedTo('/supplier-orders/create');
+});
+
+it('drafts one order per supplier when the cart spans several', function () {
+    fakeStockScreenEndpoints(suggestions: [restockSuggestion(), restockSuggestion(['product_id' => 2, 'supplier_id' => 10, 'supplier_name' => 'Verrerie du Sud'])]);
+
+    $screen = Native::test(Restock::class);
+    $screen->press('restock-group-toggle-9');
+    $screen->press('restock-group-toggle-10');
+    $screen->press('restock-create');
+
+    expect(Http::recorded()->filter(fn ($pair) => $pair[0]->method() === 'POST' && str_ends_with((string) $pair[0]->url(), '/supplier-orders'))->count())->toBe(2);
+    $screen->assertReplacedWith('/stock/supplier-orders');
+});
+
+it('lists supplier orders with their stats', function () {
+    fakeStockScreenEndpoints();
+
+    Native::visit('/stock/supplier-orders')
+        ->assertTabActive('Stock')
+        ->assertSee('Total commandes')
+        ->assertSee('24')
+        ->assertSee('6 840 €')
+        ->assertSee('Masquer les terminées');
+});
+
+it('filters supplier orders by status server-side', function () {
+    fakeStockScreenEndpoints();
+
+    Native::test(SupplierOrders::class)->press('supplier-orders-status-brouillon');
+
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/supplier-orders') && ($request['status'] ?? null) === 'brouillon');
+});
+
+it('saves a prefilled supplier-order draft', function () {
+    fakeStockScreenEndpoints();
+
+    $screen = Native::test(SupplierOrderForm::class, data: [
+        'supplier_id' => 9,
+        'items' => [['product_id' => 1, 'product_variant_id' => null, 'name' => 'Bougie Figuier 220 g', 'reference' => 'BF-220', 'supplier_reference' => 'ACC-F220', 'stock' => 18, 'quantity' => 240, 'recommended' => 240, 'unit_cost' => 6.9]],
     ]);
 
-    Native::visit('/stock')
-        ->call('onSelectItem', 'product', 1, ['type' => 'product', 'id' => 1, 'name' => 'T-shirt'])
-        ->assertNavigatedTo('/stock/item/product/1');
+    expect($screen->get('supplierName'))->toBe('Atelier Cire & Co');
+    $screen->assertSee('1 656,00 €');
+
+    $screen->press('so-form-plus-0');
+    $screen->press('so-form-save');
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST'
+        && str_ends_with((string) $request->url(), '/supplier-orders')
+        && $request['supplier_id'] === 9
+        && $request['items'][0]['quantity'] === 250);
+    $screen->assertReplacedWith('/supplier-orders/new-1');
+});
+
+it('is fully accessible', function () {
+    fakeStockScreenEndpoints([stockPrediction()], suggestions: [restockSuggestion()]);
+
+    Native::test(Stock::class)->assertAccessible();
+    Native::test(Restock::class)->assertAccessible();
+    Native::test(SupplierOrders::class)->assertAccessible();
+    Native::test(SupplierOrderForm::class)->assertAccessible();
 });

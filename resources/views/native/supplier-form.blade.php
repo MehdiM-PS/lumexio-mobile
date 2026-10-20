@@ -26,19 +26,55 @@
 --}}
 <top-bar title="{{ $supplierId === null ? 'Nouveau fournisseur' : 'Modifier le fournisseur' }}" back />
 
-<column fill class="bg-theme-background gap-3 p-4">
-    @if ($lastApiError)
-        <row ref="supplier-form-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
-            <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
-        </row>
-    @endif
+@php
+    $label = 'text-sm text-theme-ink-muted';
+    $field = 'w-full h-[48] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+@endphp
+<scroll-view fill>
+    <column class="w-full px-5 pt-3 pb-6 gap-4">
+        @if ($lastApiError)
+            <row ref="supplier-form-error" class="w-full items-center gap-2 rounded-xl bg-theme-danger-soft px-4 py-[10]">
+                <text class="flex-1 text-[13] text-theme-danger-fg">{{ $lastApiError }}</text>
+            </row>
+        @endif
 
-    <outlined-text-input ref="supplier-name" native:model="name" label="Nom" />
-    <outlined-text-input ref="supplier-contact-name" native:model="contactName" label="Contact" />
-    <outlined-text-input ref="supplier-email" native:model="email" label="Email" keyboard="email" />
-    <outlined-text-input ref="supplier-phone" native:model="phone" label="Téléphone" keyboard="phone" />
-    <outlined-text-input ref="supplier-address" native:model="address" label="Adresse" />
-    <outlined-text-input ref="supplier-notes" native:model="notes" label="Notes" />
+        <column class="w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-4 gap-[14]">
+            <column class="w-full gap-[6]">
+                <text font="medium" class="{{ $label }}">Nom</text>
+                <native:bare-text-input ref="supplier-name" native:model="name" keyboard="text" placeholder="Nom du fournisseur" a11y-label="Nom" class="{{ $field }}" />
+            </column>
+            <column class="w-full gap-[6]">
+                <text font="medium" class="{{ $label }}">Contact</text>
+                <native:bare-text-input ref="supplier-contact-name" native:model="contactName" keyboard="text" placeholder="Nom du contact" a11y-label="Contact" class="{{ $field }}" />
+            </column>
+            <column class="w-full gap-[6]">
+                <text font="medium" class="{{ $label }}">Email</text>
+                <native:bare-text-input ref="supplier-email" native:model="email" keyboard="email" placeholder="contact@fournisseur.com" a11y-label="Email" class="{{ $field }}" />
+            </column>
+            <column class="w-full gap-[6]">
+                <text font="medium" class="{{ $label }}">Téléphone</text>
+                <native:bare-text-input ref="supplier-phone" native:model="phone" keyboard="phone" placeholder="+33 1 23 45 67 89" a11y-label="Téléphone" class="{{ $field }}" />
+            </column>
+            <column class="w-full gap-[6]">
+                <text font="medium" class="{{ $label }}">Adresse</text>
+                <native:bare-text-input ref="supplier-address" native:model="address" keyboard="text" placeholder="Adresse postale" a11y-label="Adresse" class="{{ $field }}" />
+            </column>
+            <column class="w-full gap-[6]">
+                <text font="medium" class="{{ $label }}">Notes</text>
+                <native:bare-text-input ref="supplier-notes" native:model="notes" keyboard="text" placeholder="Conditions, délais, remarques…" a11y-label="Notes" class="{{ $field }}" />
+            </column>
+        </column>
+    </column>
+</scroll-view>
 
-    <button ref="supplier-submit" variant="primary" :loading="$loading" @press="submit">Enregistrer</button>
-</column>
+<native:bottom-bar>
+    <column class="w-full px-5 pt-[14] pb-2">
+        <pressable ref="supplier-submit" class="w-full h-[52] items-center justify-center rounded-[14] bg-theme-primary shadow-sm" @press="submit" a11y-label="Enregistrer">
+            @if ($loading)
+                <activity-indicator size="small" color="white" />
+            @else
+                <text font="semibold" class="text-base text-white">Enregistrer</text>
+            @endif
+        </pressable>
+    </column>
+</native:bottom-bar>

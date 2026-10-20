@@ -7,12 +7,18 @@ use Native\Mobile\Testing\Native;
 function fakeSupplierOrderDetailEndpoint(array $order, ?string $error = null): void
 {
     if ($error !== null) {
-        Http::fake(['*/supplier-orders/*' => Http::response(['message' => $error], 500)]);
+        Http::fake([
+            '*/suppliers/*' => Http::response(['supplier' => []], 200),
+            '*/supplier-orders/*' => Http::response(['message' => $error], 500),
+        ]);
 
         return;
     }
 
-    Http::fake(['*/supplier-orders/*' => Http::response(['order' => $order], 200)]);
+    Http::fake([
+        '*/suppliers/*' => Http::response(['supplier' => ['id' => 1, 'name' => 'Fournisseur Textile SA', 'phone' => '0102030405', 'email' => 'contact@textile.test']], 200),
+        '*/supplier-orders/*' => Http::response(['order' => $order], 200),
+    ]);
 }
 
 function sampleSupplierOrderDetail(array $overrides = []): array
@@ -59,53 +65,89 @@ it('paints instantly from navigation data then hydrates line items via loadDetai
     $screen->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-item-1-name' && ($n['props']['text'] ?? null) === 'T-shirt bleu');
 });
 
-it('transitions the order via the real button binding and refetches', function () {
-    fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789', 'allowed_transitions' => ['en_cours', 'annulee']]));
+it('shows the steps, supplier, totals with margin and the status history', function () {
+    fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789']));
 
     Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])])
-        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-transition-en_cours' && ($n['props']['on_press'] ?? null) === callbackIdFor("transitionTo('en_cours')"))
-        ->call('transitionTo', 'en_cours');
+        ->assertSee('Commandée')
+        ->assertSee('Fournisseur Textile SA')
+        ->assertSee('450 €')
+        ->assertSee('30 €') // marge brute
+        ->assertSee('Historique des statuts')
+        ->assertSee('Jean')
+        ->assertSee('a créé la commande');
+});
+
+it('marks an ordered order in transit from the primary action', function () {
+    fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789']));
+
+    $screen = Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])]);
+    expect(findNodeByRef($screen->tree(), 'so-detail-primary')['on_press'] ?? null)->toBe(callbackIdFor('markInTransit'));
+
+    $screen->press('so-detail-primary');
 
     Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/transition') && ($request['status'] ?? null) === 'en_cours');
 });
 
-it('does not show a transition button for recue, the receive-only status', function () {
-    fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789', 'allowed_transitions' => ['recue', 'annulee']]));
+it('asks for confirmation before placing a draft order', function () {
+    $draft = sampleSupplierOrderDetail(['id' => 'xyz-789', 'status' => 'brouillon', 'allowed_transitions' => ['commandee', 'annulee']]);
+    fakeSupplierOrderDetailEndpoint($draft);
 
-    Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])])
-        ->assertMissingElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-transition-recue')
-        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-transition-annulee');
+    $screen = Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => $draft]);
+    $screen->press('so-detail-primary');
+    $screen->assertSee('Passer la commande au fournisseur ?');
+    Http::assertNotSent(fn ($request) => str_contains((string) $request->url(), '/transition'));
+
+    $screen->press('so-detail-confirm-yes');
+
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/transition') && ($request['status'] ?? null) === 'commandee');
 });
 
-it('shows the receive button only when status is pending, and marks fully received via the real binding', function () {
-    fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789', 'status' => 'commandee']));
+it('records a partial reception with the quantities entered', function () {
+    fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789', 'status' => 'en_cours']));
 
-    $screen = Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789', 'status' => 'commandee'])])
-        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-receive' && ($n['props']['on_press'] ?? null) === callbackIdFor('markFullyReceived'));
+    $screen = Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789', 'status' => 'en_cours'])]);
+    $screen->press('so-detail-primary'); // Enregistrer une réception
+    expect($screen->get('receiving'))->toBeTrue();
 
-    $screen->call('markFullyReceived');
+    $screen->press('so-receive-1-minus');
+    $screen->press('so-receive-confirm');
+
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/receive') && ($request['received_quantities'][1] ?? null) === 0);
+});
+
+it('marks every line fully received', function () {
+    fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789']));
+
+    Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])])
+        ->call('markFullyReceived');
 
     Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/receive') && ($request['received_quantities'][1] ?? null) === 10);
 });
 
-it('does not show the receive button when status is brouillon', function () {
-    fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789', 'status' => 'brouillon']));
+it('cancels from the menu after confirmation', function () {
+    fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789']));
 
-    Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789', 'status' => 'brouillon'])])
-        ->assertMissingElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-receive')
-        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-reference');
+    $screen = Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])]);
+    $screen->call('toggleMenu');
+    $screen->press('so-detail-menu-cancel');
+    $screen->press('so-detail-confirm-yes');
+
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/transition') && ($request['status'] ?? null) === 'annulee');
 });
 
-it('duplicates the order via the real button binding and navigates to the new order', function () {
+it('duplicates the order and navigates to the new one', function () {
     Http::fake([
+        '*/suppliers/*' => Http::response(['supplier' => ['id' => 1, 'name' => 'Fournisseur Textile SA']], 200),
         '*/supplier-orders/xyz-789/duplicate' => Http::response(['order' => sampleSupplierOrderDetail(['id' => 'new-order-999'])], 201),
         '*/supplier-orders/*' => Http::response(['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])], 200),
     ]);
 
-    Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])])
-        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-duplicate' && ($n['props']['on_press'] ?? null) === callbackIdFor('duplicate'))
-        ->call('duplicate')
-        ->assertNavigatedTo('/supplier-orders/new-order-999');
+    $screen = Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])]);
+    $screen->call('toggleMenu');
+    $screen->press('so-detail-menu-duplicate');
+
+    $screen->assertNavigatedTo('/supplier-orders/new-order-999');
 });
 
 it('shows a generic error instead of crashing on failure', function () {

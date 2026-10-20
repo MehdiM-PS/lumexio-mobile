@@ -1,57 +1,69 @@
-<column fill class="safe-area bg-theme-background justify-between px-6 py-8">
-    <column class="gap-4">
+@use('App\Icons\Ios')
+@use('App\Icons\AndroidOutlined')
+@php
+    $field = 'w-full h-[52] px-4 rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+@endphp
+<column fill class="safe-area bg-theme-background justify-between px-6 pt-4 pb-9">
+    <column class="w-full">
         <row class="items-center gap-[10]">
-            <native:image ref="login-logo" src="{{ $this->logoUrl() }}" :fit="1" alt="Lumexio" class="h-[34] w-[34] rounded-[10]" />
-            <text class="text-xl font-bold text-theme-on-background">Lumexio</text>
+            <column ref="login-logo" class="h-[36] w-[36] items-center justify-center rounded-[10] bg-theme-primary shadow-md">
+                <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="18" class="text-white" />
+            </column>
+            <text font="bold" class="text-xl tracking-tight text-theme-on-background">Lumexio</text>
         </row>
 
-        <column class="gap-0 pt-6">
-            <text class="text-[34] font-extrabold text-theme-on-background">Arrêtez de subir vos ventes.</text>
-            <text class="text-[34] font-extrabold text-theme-primary">Anticipez-les.</text>
-        </column>
+        <native:lumexio-chart
+            ref="login-chart"
+            type="line"
+            :labels="array_fill(0, 7, '')"
+            :series="[
+                ['name' => 'Ventes', 'data' => [10, 14, 12, 26, 30, 44, null], 'color' => 'theme:primary-tint'],
+                ['name' => 'Prévision', 'data' => [null, null, null, null, null, 44, 64], 'color' => '#FDE68A', 'dashed' => true],
+            ]"
+            :axis="false"
+            :grid="false"
+            :zoom="false"
+            :legend="false"
+            a11y-label=""
+            class="w-full h-[96] mt-4"
+        />
 
-        <text class="text-[15] text-theme-on-surface-variant">
-            Prévisions de ventes, alertes de rupture et scoring clients par IA, directement sur votre boutique PrestaShop ou Shopify.
-        </text>
+        <column class="w-full mt-6">
+            <text font="serif" class="text-[44] leading-[1.02] tracking-tight text-theme-on-background">Arrêtez de subir vos ventes.</text>
+            <text font="serif-italic" class="text-[44] leading-[1.02] tracking-tight text-theme-primary">Anticipez-les.</text>
+        </column>
+        <text class="mt-[14] text-[15] leading-[22px] text-theme-ink-muted">Prévisions de ventes, alertes de rupture et scoring clients par IA, directement sur votre boutique PrestaShop ou Shopify.</text>
     </column>
 
-    <column class="gap-4">
-        <column class="gap-[10]">
-            <outlined-text-input
-                ref="email-input"
-                native:model="email"
-                label="Email"
-                keyboard="email"
-                :disabled="$loading"
-            />
-
-            <outlined-text-input
-                ref="password-input"
-                native:model="password"
-                label="Mot de passe"
-                secure
-                keyboard="password"
-                :disabled="$loading"
-            />
+    <column class="w-full gap-[14]">
+        <column class="w-full gap-[6]">
+            <text font="medium" class="text-sm text-theme-ink-muted">Email</text>
+            <native:bare-text-input ref="email-input" native:model="email" keyboard="email" placeholder="vous@boutique.fr" :disabled="$loading" a11y-label="Email" class="{{ $field }}" />
+        </column>
+        <column class="w-full gap-[6]">
+            <text font="medium" class="text-sm text-theme-ink-muted">Mot de passe</text>
+            <native:bare-text-input ref="password-input" native:model="password" secure keyboard="password" placeholder="••••••••" :disabled="$loading" a11y-label="Mot de passe" class="{{ $field }}" />
         </column>
 
         @if ($lastApiError)
-            <text ref="login-error" class="text-sm text-theme-destructive">{{ $lastApiError }}</text>
+            <row ref="login-error" class="w-full items-center gap-2 rounded-[10] bg-theme-danger-soft px-3 py-[10]">
+                <native:icon :ios="Ios::ExclamationmarkCircle" :android="AndroidOutlined::ErrorOutline" :size="16" class="text-theme-danger-fg" />
+                <text font="medium" class="flex-1 text-[13] text-theme-danger-fg">{{ $lastApiError }}</text>
+            </row>
         @endif
 
-        <button ref="submit-button" variant="primary" :loading="$loading" @press="submit">
-            Se connecter
-        </button>
+        <pressable ref="submit-button" class="w-full h-[54] mt-1 items-center justify-center rounded-[14] bg-theme-primary shadow-md {{ $loading ? 'opacity-80' : '' }}" @press="submit" a11y-label="Se connecter">
+            @if ($loading)
+                <activity-indicator size="small" color="white" />
+            @else
+                <text font="semibold" class="text-base text-white">Se connecter</text>
+            @endif
+        </pressable>
 
-        <row class="justify-center gap-1">
-            <text class="text-sm text-theme-on-surface-variant">Pas encore de compte ?</text>
-            <pressable ref="signup-cta" @press="openSignup">
-                <text class="text-sm font-semibold text-theme-primary">Essai gratuit 30 jours</text>
-            </pressable>
-        </row>
 
-        <row class="justify-center">
-            <text class="text-xs text-theme-on-surface-variant">🇫🇷 Hébergé en France · 🇪🇺 IA européenne</text>
+        <row class="w-full justify-center items-center gap-[6]">
+            <native:icon :ios="Ios::Lock" :android="AndroidOutlined::Lock" :size="14" class="text-theme-on-surface-variant" />
+            <text class="text-xs text-theme-on-surface-variant">Hébergé en France · IA européenne</text>
         </row>
     </column>
 </column>

@@ -1,168 +1,228 @@
+@use('App\Support\Money')
+@use('App\NativeComponents\Screens\Sales')
+@php
+    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $kpis = $this->kpis();
+@endphp
 <refreshable @refresh="refresh">
-    <column fill class="bg-theme-background gap-3 p-4">
+    <column class="w-full px-5 pt-2 pb-6 gap-4">
+        @include('native.partials.tab-header')
+
+        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
+
+        @include('native.partials.sales-sections', ['active' => 'revenue'])
+
         @if ($lastApiError)
-            <row ref="sales-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
-                <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
+            <row ref="sales-error" class="w-full items-center gap-2 rounded-xl bg-theme-danger-soft px-4 py-[10]">
+                <text class="flex-1 text-[13] text-theme-danger-fg">{{ $lastApiError }}</text>
             </row>
         @endif
 
-        <text class="text-lg font-bold text-theme-on-background">CA &amp; Ventes</text>
-        <text class="text-xs text-theme-on-surface-variant">{{ $this->periodLabel() }}</text>
-
-        <scroll-view horizontal class="gap-2">
-            @foreach ($this->periodOptions() as $key => $label)
-                <chip ref="sales-period-{{ $key }}" label="{{ $label }}" :selected="$salesPeriod === '{{ $key }}'" @change="setSalesPeriod('{{ $key }}')" />
-            @endforeach
-        </scroll-view>
-
-        {{-- Mock (line 231-239): the date-range text and the Comparer
-        label+toggle share one justify-between row, with Comparer grouped
-        on the right — not "Comparer" alone on the left with the toggle. --}}
-        <row ref="sales-date-range-row" class="w-full justify-between items-center">
-            <text ref="sales-date-range" class="text-xs font-bold text-theme-on-surface-variant">{{ $this->salesDateRangeLabel() }}</text>
-            <row class="items-center gap-2">
-                <text class="text-sm font-semibold text-theme-on-surface">Comparer</text>
-                <toggle ref="sales-compare-toggle" a11y-label="Comparer" native:model="compareEnabled" />
+        <column class="{{ $card }} p-3">
+            @include('native.partials.segmented', [
+                'ref' => 'sales-period',
+                'options' => array_values(Sales::PERIODS),
+                'selected' => $this->periodIndex(),
+                'method' => 'setSalesPeriod',
+                'height' => 34,
+            ])
+            <row class="w-full mt-[10] px-1 items-center justify-between">
+                <text ref="sales-date-range" font="semibold" class="text-xs text-theme-on-surface-variant">{{ $this->salesDateRangeLabel() }}</text>
+                <pressable ref="sales-compare-toggle" class="py-[6]" @press="toggleCompare" a11y-label="Comparer" a11y-hint="{{ $compareEnabled ? 'Activé' : 'Désactivé' }}">
+                    <row class="items-center gap-[10]">
+                        <text font="semibold" class="text-sm text-theme-on-surface">Comparer</text>
+                        @include('native.partials.switch', ['on' => $compareEnabled])
+                    </row>
+                </pressable>
             </row>
-        </row>
+        </column>
 
-        <row class="w-full gap-3">
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface border border-theme-outline p-[14]">
-                <text class="text-xs text-theme-on-surface-variant">Chiffre d'affaires</text>
-                <text ref="sales-metric-revenue" class="text-xl font-bold text-theme-on-background">{{ number_format($metrics['current']['revenue'], 2, ',', ' ') }} €</text>
-                <text class="text-xs font-bold {{ $metrics['changes']['revenue'] >= 0 ? 'text-theme-success' : 'text-theme-destructive' }}">{{ $metrics['changes']['revenue'] >= 0 ? '+' : '' }}{{ number_format($metrics['changes']['revenue'], 1, ',', ' ') }}% vs période -1</text>
-            </column>
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface border border-theme-outline p-[14]">
-                <text class="text-xs text-theme-on-surface-variant">Commandes</text>
-                <text ref="sales-metric-orders" class="text-xl font-bold text-theme-on-background">{{ number_format($metrics['current']['orders'], 0, ',', ' ') }}</text>
-                <text class="text-xs font-bold {{ $metrics['changes']['orders'] >= 0 ? 'text-theme-success' : 'text-theme-destructive' }}">{{ $metrics['changes']['orders'] >= 0 ? '+' : '' }}{{ number_format($metrics['changes']['orders'], 1, ',', ' ') }}% vs période -1</text>
-            </column>
-        </row>
-        <row class="w-full gap-3">
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface border border-theme-outline p-[14]">
-                <text class="text-xs text-theme-on-surface-variant">Panier moyen</text>
-                <text ref="sales-metric-avg-order" class="text-xl font-bold text-theme-on-background">{{ number_format($metrics['current']['avg_order'], 2, ',', ' ') }} €</text>
-                <text class="text-xs font-bold {{ $metrics['changes']['avg_order'] >= 0 ? 'text-theme-success' : 'text-theme-destructive' }}">{{ $metrics['changes']['avg_order'] >= 0 ? '+' : '' }}{{ number_format($metrics['changes']['avg_order'], 1, ',', ' ') }}% vs période -1</text>
-            </column>
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface border border-theme-outline p-[14]">
-                <text class="text-xs text-theme-on-surface-variant">Nouveaux clients</text>
-                <text ref="sales-metric-new-customers" class="text-xl font-bold text-theme-on-background">{{ number_format($metrics['current']['new_customers'], 0, ',', ' ') }}</text>
-                <text class="text-xs font-bold {{ $metrics['changes']['new_customers'] >= 0 ? 'text-theme-success' : 'text-theme-destructive' }}">{{ $metrics['changes']['new_customers'] >= 0 ? '+' : '' }}{{ number_format($metrics['changes']['new_customers'], 1, ',', ' ') }}% vs période -1</text>
-            </column>
-        </row>
+        @foreach (array_chunk($kpis, 2) as $kpiRow)
+            <row class="w-full gap-3">
+                @foreach ($kpiRow as $kpi)
+                    @php $up = $kpi['change'] >= 0; @endphp
+                    <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                        <text font="medium" class="text-xs uppercase tracking-wide text-theme-on-surface-variant">{{ $kpi['label'] }}</text>
+                        <text font="bold" class="mt-[6] text-[21] tracking-tight text-theme-on-surface" content-transition="numeric" animate-duration="450" animate-easing="ease-out">{{ $kpi['current'] }}</text>
+                        <row class="mt-[6]">
+                            <column class="rounded-md px-[6] py-[2] {{ $up ? 'bg-theme-success-soft' : 'bg-theme-danger-soft' }}">
+                                <text font="semibold" class="text-xs {{ $up ? 'text-theme-success-fg' : 'text-theme-danger-fg' }}">{{ $this->formatChange($kpi['change']) }}</text>
+                            </column>
+                        </row>
+                        <text class="mt-1 text-[11] text-theme-on-surface-variant">vs {{ $this->previousPeriodName() }}</text>
+                    </column>
+                @endforeach
+            </row>
+        @endforeach
 
         @if ($compareEnabled)
-            <text class="text-base font-semibold text-theme-on-background mt-[10]">Actuelle vs période -1</text>
-            <column class="w-full rounded-lg border border-theme-outline bg-theme-surface">
-                <row class="w-full px-4 py-[10] bg-theme-surface-variant">
-                    <text ref="sales-compare-header-label" class="flex-1 text-xs font-bold text-theme-on-surface-variant">Indicateur</text>
-                    <text class="flex-1 text-right text-xs font-bold text-theme-on-surface-variant">Actuelle</text>
-                    <text class="flex-1 text-right text-xs font-bold text-theme-on-surface-variant">Période -1</text>
+            <column ref="sales-comparison" class="{{ $card }}">
+                <text font="semibold" class="px-4 pt-[14] pb-[10] text-[15] text-theme-on-surface">Comparaison : {{ $this->periodName() }} vs {{ $this->previousPeriodName() }}</text>
+                <row class="w-full gap-2 px-4 py-[9] bg-theme-surface-variant">
+                    <text font="semibold" class="w-[92] text-[11] uppercase tracking-wider text-theme-on-surface-variant">Métrique</text>
+                    <text font="semibold" class="flex-1 text-right text-[11] uppercase tracking-wider text-theme-on-surface-variant">Actuel</text>
+                    <text font="semibold" class="flex-1 text-right text-[11] uppercase tracking-wider text-theme-on-surface-variant">Précédent</text>
+                    <text font="semibold" class="w-[60] text-right text-[11] uppercase tracking-wider text-theme-on-surface-variant">Évol.</text>
                 </row>
-                @php
-                    // Mock (line 261): the "Période -1" cell nests the raw
-                    // previous value above a bold, colored delta line, not
-                    // the previous value alone.
-                    $compareRows = [
-                        ['label' => 'CA', 'current' => number_format($metrics['current']['revenue'], 2, ',', ' ').' €', 'previous' => number_format($metrics['previous']['revenue'], 2, ',', ' ').' €', 'change' => $metrics['changes']['revenue']],
-                        ['label' => 'Commandes', 'current' => number_format($metrics['current']['orders'], 0, ',', ' '), 'previous' => number_format($metrics['previous']['orders'], 0, ',', ' '), 'change' => $metrics['changes']['orders']],
-                        ['label' => 'Panier moyen', 'current' => number_format($metrics['current']['avg_order'], 2, ',', ' ').' €', 'previous' => number_format($metrics['previous']['avg_order'], 2, ',', ' ').' €', 'change' => $metrics['changes']['avg_order']],
-                        ['label' => 'Nouveaux clients', 'current' => number_format($metrics['current']['new_customers'], 0, ',', ' '), 'previous' => number_format($metrics['previous']['new_customers'], 0, ',', ' '), 'change' => $metrics['changes']['new_customers']],
-                    ];
-                @endphp
-                @foreach ($compareRows as $row)
-                    <row class="w-full px-4 py-[11] border-t border-theme-outline items-center">
-                        <text class="flex-1 text-sm font-semibold text-theme-on-surface">{{ $row['label'] }}</text>
-                        <text class="flex-1 text-right text-sm font-bold text-theme-on-surface">{{ $row['current'] }}</text>
-                        <column class="flex-1 items-end gap-0">
-                            <text class="text-xs text-theme-on-surface-variant">{{ $row['previous'] }}</text>
-                            <text ref="sales-compare-{{ $loop->index }}-delta" class="text-xs font-bold {{ $row['change'] >= 0 ? 'text-theme-success' : 'text-theme-destructive' }}">{{ $row['change'] >= 0 ? '+' : '' }}{{ number_format($row['change'], 1, ',', ' ') }}%</text>
-                        </column>
+                @foreach ($kpis as $kpi)
+                    <column class="w-full h-[1] bg-theme-outline" />
+                    <row class="w-full gap-2 px-4 py-[11]">
+                        <text font="semibold" class="w-[92] text-[13] text-theme-on-surface">{{ $kpi['short'] }}</text>
+                        <text font="bold" class="flex-1 text-right text-[13] text-theme-on-surface">{{ $kpi['current'] }}</text>
+                        <text class="flex-1 text-right text-[13] text-theme-on-surface-variant">{{ $kpi['previous'] }}</text>
+                        <text font="bold" class="w-[60] text-right text-[13] {{ $kpi['change'] >= 0 ? 'text-theme-success-fg' : 'text-theme-danger-fg' }}">{{ $this->formatChange($kpi['change']) }}</text>
                     </row>
                 @endforeach
             </column>
         @endif
 
-        {{-- Both series charts (and the category donut below) are drawn by
-        the chart engine inside a web view: bars, axis labels and the
-        per-point readout come from the same document, so the hand-rolled
-        bar/label rows that used to live here are gone. --}}
-        <text class="text-base font-semibold text-theme-on-background mt-[10]">Évolution du CA</text>
-        <column class="w-full rounded-lg border border-theme-outline bg-theme-surface p-[14]">
+        <column ref="sales-revenue-margin" class="{{ $card }} p-4">
+            <text font="semibold" class="text-base text-theme-on-surface">CA et marge nette</text>
+            <row class="mt-[6] gap-[14]">
+                <row class="items-center gap-[6]">
+                    <column class="h-[3] w-[14] rounded-[2] bg-theme-chart" />
+                    <text class="text-xs text-theme-ink-muted">CA</text>
+                </row>
+                <row class="items-center gap-[6]">
+                    <column class="h-[3] w-[14] rounded-[2] bg-[#3B82F6]" />
+                    <text class="text-xs text-theme-ink-muted">Marge nette</text>
+                </row>
+            </row>
             <native:lumexio-chart
-                ref="sales-ca-chart"
-                type="bar"
-                :labels="$caChart['labels']"
-                :series="$this->caSeries()"
-                unit=" €"
-                :decimals="2"
-                a11y-label="Évolution du chiffre d’affaires"
-                class="w-full h-[130]"
+                ref="sales-revenue-chart"
+                type="line"
+                :labels="$revenueChart['labels'] ?? []"
+                :series="$this->revenueSeries()"
+                :unit="' '.Money::symbol()"
+                :axis="false"
+                :zoom="false"
+                :legend="false"
+                a11y-label="Courbes du chiffre d'affaires et de la marge nette par jour sur la période"
+                class="w-full h-[150] mt-3"
             />
+            <row class="w-full mt-[6] justify-between">
+                @foreach ($this->revenueTicks() as $tick)
+                    <text class="text-[11] text-theme-on-surface-variant">{{ $tick }}</text>
+                @endforeach
+            </row>
         </column>
 
-        <text class="text-base font-semibold text-theme-on-background mt-[10]">Panier moyen</text>
-        <column class="w-full rounded-lg border border-theme-outline bg-theme-surface p-[14]">
-            <native:lumexio-chart
-                ref="sales-basket-chart"
-                type="bar"
-                :labels="$basketChart['labels']"
-                :series="$this->basketSeries()"
-                unit=" €"
-                :decimals="2"
-                a11y-label="Panier moyen"
-                class="w-full h-[110]"
-            />
+        <column ref="sales-basket" class="{{ $card }} p-4">
+            <row class="w-full items-center justify-between gap-2">
+                <text font="semibold" class="text-base text-theme-on-surface">Évolution du panier moyen</text>
+                <column class="rounded-md bg-theme-surface-variant px-2 py-[2]">
+                    <text font="semibold" class="text-xs text-theme-ink-muted">{{ $this->basketViewLabel() }}</text>
+                </column>
+            </row>
+            <row class="w-full h-[90] mt-[14] items-end gap-[3]" a11y-label="Évolution du panier moyen sur la période">
+                @foreach ($this->basketBars() as $bar)
+                    <column class="flex-1 h-[{{ $bar['height'] }}] rounded-[3] {{ $bar['latest'] ? 'bg-theme-chart' : 'bg-theme-primary-soft' }}" />
+                @endforeach
+            </row>
+            <row class="mt-2 items-end gap-1">
+                <text class="text-xs text-theme-on-surface-variant">Moyenne actuelle :</text>
+                <text font="bold" class="text-xs text-theme-on-surface">{{ $kpis[2]['current'] }}</text>
+            </row>
         </column>
 
-        {{-- The per-category proportional bars became one donut: share of a
-        whole is what the section is about, and the donut's tap-a-slice
-        readout gives the € and the % the bars could only imply. The rows
-        below stay — a merchant scanning exact amounts shouldn't have to tap
-        five slices to read five numbers. --}}
-        <text class="text-base font-semibold text-theme-on-background mt-[10]">CA par catégorie</text>
-        @if (count($categoryBreakdown) > 0)
-            <column class="w-full rounded-lg border border-theme-outline bg-theme-surface p-[14]">
-                <native:lumexio-chart
-                    ref="sales-category-chart"
-                    type="donut"
-                    :labels="$this->categoryLabels()"
-                    :series="$this->categorySeries()"
-                    unit=" €"
-                    :decimals="2"
-                    a11y-label="Répartition du chiffre d’affaires par catégorie"
-                    class="w-full h-[230]"
-                />
+        @if ($this->categoryWeeks() !== [])
+            <column ref="sales-categories" class="{{ $card }} p-4">
+                <text font="semibold" class="text-base text-theme-on-surface">CA par catégorie</text>
+                <row class="w-full h-[120] mt-[14] items-end gap-[10]" a11y-label="Barres empilées du chiffre d'affaires par catégorie">
+                    @foreach ($this->categoryWeeks() as $week)
+                        <column class="flex-1 h-[{{ $week['height'] }}] gap-[2] justify-end">
+                            @foreach ($week['parts'] as $part)
+                                @if ($part['height'] > 0)
+                                    <column class="w-full h-[{{ $part['height'] }}] rounded-[2] bg-[{{ $part['color'] }}]" />
+                                @endif
+                            @endforeach
+                        </column>
+                    @endforeach
+                </row>
+                <row class="w-full mt-[6] gap-[10]">
+                    @foreach ($this->categoryWeeks() as $week)
+                        <text class="flex-1 text-center text-[11] text-theme-on-surface-variant">{{ $week['label'] }}</text>
+                    @endforeach
+                </row>
+                <column class="w-full h-[1] mt-[14] bg-theme-outline" />
+                <column class="w-full pt-3 gap-2">
+                    @foreach (array_chunk($this->categoryLegend(), 2) as $legendRow)
+                        <row class="w-full gap-4">
+                            @foreach ($legendRow as $category)
+                                <row class="flex-1 items-center gap-2">
+                                    <column class="h-[8] w-[8] rounded-full bg-[{{ $category['color'] }}]" />
+                                    <text class="flex-1 text-[13] text-theme-ink-muted" :max-lines="1">{{ $category['name'] }}</text>
+                                    <text font="semibold" class="text-[13] text-theme-on-surface">{{ $category['amount'] }}</text>
+                                </row>
+                            @endforeach
+                            @if (count($legendRow) === 1)
+                                <spacer />
+                            @endif
+                        </row>
+                    @endforeach
+                </column>
             </column>
         @endif
-        <column class="w-full gap-2">
-            @forelse ($categoryBreakdown as $cat)
-                <row ref="sales-category-row-{{ $loop->index }}" class="w-full justify-between rounded-lg border border-theme-outline bg-theme-surface px-[12] py-[10]">
-                    <text class="text-sm font-semibold text-theme-on-surface">{{ $cat['label'] }}</text>
-                    <text class="text-sm font-semibold text-theme-on-surface">{{ number_format($cat['amount'], 2, ',', ' ') }} € · {{ $cat['pct'] }}%</text>
-                </row>
+
+        <column ref="sales-top-products" class="{{ $card }} px-4 pt-4 pb-[6]">
+            <text font="semibold" class="text-base text-theme-on-surface">Top produits par CA</text>
+            @forelse ($this->topProductRows() as $product)
+                <pressable class="w-full py-[11]" @navigate="$product['id'] ? '/stock/item/product/'.$product['id'] : '/stock'">
+                    <row class="w-full justify-between gap-2">
+                        <row class="flex-1 gap-2">
+                            <text class="text-sm text-theme-on-surface-variant">{{ $loop->iteration }}</text>
+                            <text font="semibold" class="flex-1 text-sm text-theme-on-surface" :max-lines="1">{{ $product['name'] }}</text>
+                        </row>
+                        <text font="bold" class="text-sm text-theme-on-surface">{{ $product['revenue'] }}</text>
+                    </row>
+                    <row class="w-full mt-[7] items-center gap-[10]">
+                        <row class="flex-1 h-[5] rounded-full bg-theme-surface-variant">
+                            @include('native.partials.bar-fill', ['percent' => $product['percent'], 'class' => 'h-full rounded-full bg-theme-chart'])
+                        </row>
+                        <text class="w-[72] text-right text-xs text-theme-on-surface-variant">{{ $product['sold'] }}</text>
+                    </row>
+                </pressable>
+                @unless ($loop->last)
+                    <column class="w-full h-[1] bg-theme-outline" />
+                @endunless
             @empty
-                <text ref="sales-category-empty" class="text-sm text-theme-on-surface-variant">Aucune donnée de catégorie.</text>
+                <text class="py-3 text-sm text-theme-on-surface-variant">Aucune vente sur la période.</text>
             @endforelse
         </column>
 
-        <text class="text-base font-semibold text-theme-on-background mt-[10]">Top produits vendus</text>
-        <column class="w-full gap-2">
-            @forelse ($topProducts as $product)
-                <row class="w-full items-center gap-3 rounded-lg border border-theme-outline bg-theme-surface p-[11]">
-                    <column class="items-center justify-center h-[26] w-[26] rounded-full bg-theme-surface-variant">
-                        <text class="text-xs font-bold text-theme-primary">{{ $loop->iteration }}</text>
-                    </column>
-                    <column class="flex-1 gap-1">
-                        <text class="text-sm font-semibold text-theme-on-surface">{{ $product['name'] }}</text>
-                        <text class="text-xs text-theme-on-surface-variant">{{ number_format($product['sales'], 0, ',', ' ') }} unités vendues</text>
-                    </column>
-                    <text class="text-sm font-bold text-theme-on-surface">{{ number_format($product['revenue'], 2, ',', ' ') }} €</text>
+        @if ($segments !== [])
+            <column ref="sales-segments" class="{{ $card }} p-4">
+                <row class="w-full items-end justify-between">
+                    <text font="semibold" class="text-base text-theme-on-surface">Segmentation clients</text>
+                    <pressable class="py-[6]" @navigate.replace="'/sales/customers'">
+                        <text font="semibold" class="text-[13] text-theme-primary-fg">Clients</text>
+                    </pressable>
                 </row>
-            @empty
-                <text ref="sales-products-empty" class="text-sm text-theme-on-surface-variant">Aucun produit vendu.</text>
-            @endforelse
-        </column>
+                <row class="w-full h-[12] mt-[14] gap-[2]">
+                    @foreach ($this->segmentRows() as $segment)
+                        @if ($segment['percent'] > 0)
+                            @include('native.partials.bar-fill', ['percent' => $segment['percent'], 'class' => 'h-full rounded-full bg-['.($segment['color']).']'])
+                        @endif
+                    @endforeach
+                </row>
+                <column class="w-full mt-[14] gap-2">
+                    @foreach (array_chunk($this->segmentRows(), 2) as $segmentRow)
+                        <row class="w-full gap-2">
+                            @foreach ($segmentRow as $segment)
+                                <row class="flex-1 items-center gap-2 rounded-[10] bg-theme-surface-variant px-[10] py-2">
+                                    <column class="h-[8] w-[8] rounded-full bg-[{{ $segment['color'] }}]" />
+                                    <text class="flex-1 text-[13] text-theme-ink-muted">{{ $segment['label'] }}</text>
+                                    <text font="bold" class="text-[13] text-theme-on-surface">{{ $segment['count'] }}</text>
+                                </row>
+                            @endforeach
+                            @if (count($segmentRow) === 1)
+                                <column class="flex-1" />
+                            @endif
+                        </row>
+                    @endforeach
+                </column>
+            </column>
+        @endif
 
         @include('native.partials.shop-switcher-sheet')
         @include('native.partials.account-sheet', [

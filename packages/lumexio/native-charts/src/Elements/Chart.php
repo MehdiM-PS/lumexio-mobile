@@ -137,6 +137,17 @@ class Chart extends Element
         return $this;
     }
 
+    /**
+     * Show the value-axis tick labels. Off draws the mockups' bare style:
+     * dashed gridlines, no gutter, the curve running edge to edge.
+     */
+    public function axis(bool $show = true): static
+    {
+        $this->config['axis'] = $show;
+
+        return $this;
+    }
+
     public function zoom(bool $enabled = true): static
     {
         $this->config['zoom'] = $enabled;
@@ -196,6 +207,11 @@ class Chart extends Element
             'palette' => fn ($value) => $this->palette((array) $value),
             'colors' => fn ($value) => $this->colors((array) $value),
             'empty-text' => fn ($value) => $this->emptyText((string) $value),
+            'total-label' => fn ($value) => $this->config['totalLabel'] = (string) $value,
+            'center-text' => fn ($value) => $this->config['centerText'] = (string) $value,
+            'inner-radius' => fn ($value) => $this->config['innerRadius'] = (float) $value,
+            'centered' => fn ($value) => $this->config['centered'] = filter_var($value, FILTER_VALIDATE_BOOLEAN),
+            'marker' => fn ($value) => $this->config['marker'] = (int) $value,
         ];
 
         foreach ($setters as $attribute => $setter) {
@@ -210,7 +226,7 @@ class Chart extends Element
             $this->focus($attrs['focus'] === null || $attrs['focus'] === '' ? null : (int) $attrs['focus']);
         }
 
-        foreach (['legend', 'grid', 'zoom'] as $flag) {
+        foreach (['legend', 'grid', 'axis', 'zoom'] as $flag) {
             if (isset($attrs[$flag])) {
                 $this->{$flag}(filter_var($attrs[$flag], FILTER_VALIDATE_BOOLEAN));
             }

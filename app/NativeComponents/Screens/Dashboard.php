@@ -2,11 +2,16 @@
 
 namespace App\NativeComponents\Screens;
 
+use App\Icons\AndroidOutlined;
+use App\Icons\Ios;
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\Services\LumexioApi;
 use App\Services\PushNotificationService;
+use App\Support\Money;
+use Carbon\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Native\Mobile\Attributes\On;
 use Native\Mobile\Edge\NativeComponent;
@@ -39,17 +44,29 @@ class Dashboard extends NativeComponent
 
     public ?array $widgets = null;
 
-    /** Shop-level forecast summary from GET /forecasts (forecast_30d, confidence, …). */
-    public array $summary = [];
+    /** GET /dashboard/insights — {synthesis, items: [{kind, tone, icon, text, link}]}. */
+    public ?array $insights = null;
+
+    /** GET /dashboard/top-products — the day's 5 best sellers. */
+    public array $topProducts = [];
+
+    /** GET /dashboard/status — {next_event: {name, days}, last_sync_at}. */
+    public array $status = [];
+
+    /** Daily CA over the last 30 days, from GET /dashboard/charts. */
+    public array $revenue30d = ['labels' => [], 'revenue' => []];
+
+    /** Selected day's CA per hour (0–23), bucketed from GET /orders. */
+    public array $hourlyRevenue = [];
+
+    /** Current goals (GET /shops/{shop}/goals), at most two, for the Objectifs card. */
+    public array $goals = [];
 
     /** Stock-depletion stats from GET /stock-depletion (critical, out_of_stock, …). */
     public array $stockStats = [];
 
-    /** Customer segment stats from GET /segments/stats — list of {name, customers_count}. */
-    public array $segments = [];
-
-    /** The 3 most recent alerts, from GET /alerts?per_page=3. */
-    public array $recentAlerts = [];
+    /** Estimated CA lost to the ruptures expected within 7 days. */
+    public float $threatenedRevenue = 0;
 
     public function mount(): void
     {
@@ -110,63 +127,103 @@ class Dashboard extends NativeComponent
         $this->resetApiError();
         $this->loadCurrentUser();
 
-        $metrics = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/metrics', ['day' => $this->dayScopeValue()]));
-        $widgets = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/widgets', ['day' => $this->dayScopeValue()]));
-        $forecasts = $this->callApi(fn () => app(LumexioApi::class)->get('/forecasts'));
-        $stockDepletion = $this->callApi(fn () => app(LumexioApi::class)->get('/stock-depletion'));
-        $segments = $this->callApi(fn () => app(LumexioApi::class)->get('/segments/stats'));
-        $alerts = $this->callApi(fn () => app(LumexioApi::class)->get('/alerts', ['per_page' => 3]));
-        $shops = $this->callApi(fn () => app(LumexioApi::class)->get('/shops'));
+        $api = app(LumexioApi::class);
+        $day = ['day' => $this->dayScopeValue()];
+        $shopId = LocalState::current()->shop_id;
+
+        $metrics = $this->callApi(fn () => $api->get('/dashboard/metrics', $day));
+        $widgets = $this->callApi(fn () => $api->get('/dashboard/widgets', $day));
+        $insights = $this->callApi(fn () => $api->get('/dashboard/insights', $day));
+        $topProducts = $this->callApi(fn () => $api->get('/dashboard/top-products', $day));
+        $status = $this->callApi(fn () => $api->get('/dashboard/status'));
+        $charts = $this->callApi(fn () => $api->get('/dashboard/charts', [
+            'start_date' => now()->subDays(29)->toDateString(),
+            'end_date' => now()->toDateString(),
+        ]));
+        $goals = filled($shopId) ? $this->callApi(fn () => $api->get("/shops/{$shopId}/goals")) : null;
+        $stockDepletion = $this->callApi(fn () => $api->get('/stock-depletion'));
+        $restock = $this->callApi(fn () => $api->get('/restock', ['urgency' => 'week']));
+        $alertStats = $this->callApi(fn () => $api->get('/alerts/stats'));
+        $shops = $this->callApi(fn () => $api->get('/shops'));
 
         $this->metrics = $metrics['metrics'] ?? [];
         $this->widgets = $widgets['widgets'] ?? null;
-        $this->summary = $forecasts['summary'] ?? [];
+        $this->insights = $insights['insights'] ?? null;
+        $this->topProducts = array_slice($topProducts['products'] ?? [], 0, 5);
+        $this->status = $status ?? [];
+        $this->revenue30d = $charts['revenue_margin'] ?? ['labels' => [], 'revenue' => []];
+        $this->goals = collect($goals['goals'] ?? [])
+            ->reject(fn (array $goal) => $goal['current_period']['is_upcoming'] ?? false)
+            ->take(2)
+            ->values()
+            ->all();
         $this->stockStats = $stockDepletion['stats'] ?? [];
-        $this->segments = $segments['segments'] ?? [];
-        $this->recentAlerts = $alerts['alerts'] ?? [];
+        $this->threatenedRevenue = $this->estimateThreatenedRevenue($restock['suggestions'] ?? []);
+        $this->hourlyRevenue = $this->loadHourlyRevenue();
 
-        $currentShopId = LocalState::current()->shop_id;
-        $currentShop = filled($currentShopId)
-            ? collect($shops['shops'] ?? [])->firstWhere('id', $currentShopId)
+        $currentShop = filled($shopId)
+            ? collect($shops['shops'] ?? [])->firstWhere('id', $shopId)
             : null;
 
         $this->syncStatus = $currentShop['sync_status'] ?? null;
         $this->syncError = $currentShop['sync_error'] ?? null;
-        LocalState::current()->update(['active_shop_name' => $currentShop['name'] ?? LocalState::current()->active_shop_name]);
+        LocalState::current()->update([
+            'active_shop_name' => $currentShop['name'] ?? LocalState::current()->active_shop_name,
+            'active_shop_currency' => $currentShop['currency'] ?? LocalState::current()->active_shop_currency,
+            'unread_alert_count' => $alertStats['stats']['unread'] ?? LocalState::current()->unread_alert_count,
+        ]);
 
         $this->loading = false;
     }
 
     /**
-     * Today's/yesterday's revenue as a delta vs. that day's forecast —
-     * `ca_forecast_percent` (already actual ÷ forecast × 100) minus 100.
-     * Null when no forecast exists for the day (never a fabricated 0%).
+     * The API has no hourly breakdown, so the day's valid orders are bucketed
+     * by hour here — the same tax-excluded sum the web dashboard's hourly
+     * chart draws.
      *
-     * A delta that rounds to zero at the displayed precision (e.g. -0.2) is
-     * normalized to 0.0 here so it never reaches the blade's sign/color
-     * logic as a tiny negative and renders as a red "-0%".
+     * @return list<float>
      */
-    public function heroDeltaPercent(): ?float
+    private function loadHourlyRevenue(): array
     {
-        $percent = $this->widgets['ca_forecast_percent'] ?? null;
+        $hours = array_fill(0, 24, 0.0);
+        $date = ($this->dayScope === 1 ? today() : today()->subDay())->toDateString();
 
-        if ($percent === null) {
-            return null;
+        // ponytail: capped at 3 pages (300 orders) per day; a server-side hourly endpoint if a shop outgrows it.
+        for ($page = 1; $page <= 3; $page++) {
+            $response = $this->callApi(fn () => app(LumexioApi::class)->get('/orders', [
+                'start_date' => $date,
+                'end_date' => $date,
+                'per_page' => 100,
+                'page' => $page,
+            ]));
+
+            foreach ($response['orders'] ?? [] as $order) {
+                if (($order['valid'] ?? true) && filled($order['order_date'] ?? null)) {
+                    $hours[Carbon::parse($order['order_date'])->setTimezone(config('app.timezone'))->hour] += (float) ($order['total_paid_tax_excl'] ?? 0);
+                }
+            }
+
+            if ($page >= ($response['pagination']['last_page'] ?? 1)) {
+                break;
+            }
         }
 
-        $delta = $percent - 100;
-
-        return abs($delta) < 0.5 ? 0.0 : $delta;
+        return $hours;
     }
 
-    public function forecast30d(): float
+    /**
+     * CA the 7-day ruptures would cost: each product's daily demand × sale
+     * price × the days it'd be out of stock within the week.
+     *
+     * @param  list<array<string, mixed>>  $suggestions
+     */
+    private function estimateThreatenedRevenue(array $suggestions): float
     {
-        return (float) ($this->summary['forecast_30d'] ?? 0);
-    }
+        return round(collect($suggestions)->sum(function (array $item): float {
+            $daysOut = 7 - max(0, (int) ($item['days_until_stockout'] ?? 7));
 
-    public function forecastConfidence(): int
-    {
-        return (int) ($this->summary['confidence'] ?? 0);
+            return $daysOut * ((float) ($item['demand_30d'] ?? 0) / 30) * (float) ($item['sale_price'] ?? 0);
+        }), 2);
     }
 
     public function criticalStockCount(): int
@@ -174,14 +231,206 @@ class Dashboard extends NativeComponent
         return (int) ($this->stockStats['critical'] ?? 0);
     }
 
-    public function vipCount(): int
+    /** "Lundi 19 octobre · Sync il y a 4 min". */
+    public function subtitle(): string
     {
-        return (int) (collect($this->segments)->firstWhere('name', 'vip')['customers_count'] ?? 0);
+        $date = Str::ucfirst(now()->locale('fr')->isoFormat('dddd D MMMM'));
+        $syncedAt = $this->status['last_sync_at'] ?? null;
+
+        return $syncedAt
+            ? $date.' · Sync '.Carbon::parse($syncedAt)->locale('fr')->diffForHumans(['short' => true])
+            : $date;
     }
 
-    public function atRiskCount(): int
+    /** "lun. 19 oct." for the selected day. */
+    public function heroDate(): string
     {
-        return (int) (collect($this->segments)->firstWhere('name', 'at_risk')['customers_count'] ?? 0);
+        return ($this->dayScope === 1 ? today() : today()->subDay())->locale('fr')->isoFormat('ddd D MMM');
+    }
+
+    public function dayWord(): string
+    {
+        return $this->dayScope === 1 ? 'aujourd’hui' : 'hier';
+    }
+
+    /** Hour bar heights in points (max 56, min 3); hours after "now" stay flat. */
+    public function hourBars(): array
+    {
+        $max = max(1.0, ...$this->hourlyRevenue ?: [0.0]);
+        $elapsed = $this->dayScope === 1 ? now()->hour + 1 : 24;
+
+        return collect($this->hourlyRevenue ?: array_fill(0, 24, 0.0))
+            ->map(fn (float $value, int $hour) => [
+                'height' => $hour < $elapsed ? max(3, (int) round($value / $max * 56)) : 3,
+                'past' => $hour < $elapsed,
+            ])
+            ->all();
+    }
+
+    /**
+     * The 4 KPI tiles: Commandes, Panier moyen, Nvx clients, Cette semaine.
+     *
+     * @return list<array{label: string, value: string, hint: string, tone: ?string, ios: Ios, android: AndroidOutlined}>
+     */
+    public function kpis(): array
+    {
+        $avgChange = $this->widgets['avg_cart_change'] ?? null;
+        $weekTrend = $this->widgets['week_trend'] ?? null;
+
+        return [
+            [
+                'label' => 'Commandes',
+                'value' => number_format((int) ($this->metrics['orders_today'] ?? 0), 0, ',', ' '),
+                'hint' => $this->dayWord(),
+                'tone' => null,
+                'ios' => Ios::Bag, 'android' => AndroidOutlined::ShoppingBag,
+            ],
+            [
+                'label' => 'Panier moyen',
+                'value' => Money::format($this->widgets['avg_cart'] ?? 0),
+                'hint' => $avgChange === null ? $this->dayWord() : $this->signedPercent($avgChange).' vs '.$this->comparisonDayLabel(),
+                'tone' => $avgChange === null ? null : ($avgChange >= 0 ? 'success' : 'danger'),
+                'ios' => Ios::Cart, 'android' => AndroidOutlined::ShoppingCart,
+            ],
+            [
+                'label' => 'Nvx clients',
+                'value' => number_format((int) ($this->widgets['new_customers'] ?? 0), 0, ',', ' '),
+                'hint' => $this->dayWord(),
+                'tone' => null,
+                'ios' => Ios::PersonBadgePlus, 'android' => AndroidOutlined::PersonAdd,
+            ],
+            [
+                'label' => 'Cette semaine',
+                'value' => Money::format($this->widgets['week_revenue'] ?? 0, 0),
+                'hint' => $weekTrend === null ? '' : $this->signedPercent($weekTrend).' vs sem. préc.',
+                'tone' => $weekTrend === null ? null : ($weekTrend >= 0 ? 'success' : 'danger'),
+                'ios' => Ios::Calendar, 'android' => AndroidOutlined::CalendarMonth,
+            ],
+        ];
+    }
+
+    /** "dim. dernier" — same weekday last week, which avg_cart_comparison is measured against. */
+    private function comparisonDayLabel(): string
+    {
+        return ($this->dayScope === 1 ? today() : today()->subDay())->locale('fr')->isoFormat('ddd').' dernier';
+    }
+
+    private function signedPercent(float|int $value): string
+    {
+        return ($value >= 0 ? '+' : '−').number_format(abs((float) $value), 1, ',', ' ').' %';
+    }
+
+    /**
+     * Insight items grouped as the mockup's "Comprendre" / "Agir" blocks.
+     *
+     * @return list<array{title: string, items: list<array<string, mixed>>}>
+     */
+    public function insightGroups(): array
+    {
+        $tones = [
+            'positive' => ['kind' => 'Tendance positive', 'soft' => 'success-soft', 'fg' => 'success-fg'],
+            'negative' => ['kind' => 'Tendance négative', 'soft' => 'danger-soft', 'fg' => 'danger-fg'],
+            'warning' => ['kind' => 'Point d’attention', 'soft' => 'warning-soft', 'fg' => 'warning-fg'],
+            'info' => ['kind' => 'Information', 'soft' => 'primary-soft', 'fg' => 'primary-fg'],
+        ];
+        $icons = [
+            'trend' => [Ios::ArrowUpRight, AndroidOutlined::TrendingUp],
+            'stockout' => [Ios::ExclamationmarkTriangle, AndroidOutlined::Warning],
+            'anomaly' => [Ios::Bolt, AndroidOutlined::Bolt],
+            'event' => [Ios::Calendar, AndroidOutlined::CalendarMonth],
+            'goal' => [Ios::Flag, AndroidOutlined::Flag],
+            'record' => [Ios::Trophy, AndroidOutlined::EmojiEvents],
+        ];
+
+        return collect(['understand' => 'Comprendre', 'act' => 'Agir'])
+            ->map(fn (string $title, string $kind) => [
+                'title' => $title,
+                'items' => collect($this->insights['items'] ?? [])
+                    ->where('kind', $kind)
+                    ->values()
+                    ->map(function (array $item, int $index) use ($tones, $icons, $kind) {
+                        $tone = $tones[$item['tone'] ?? 'info'] ?? $tones['info'];
+                        [$ios, $android] = ($item['tone'] ?? null) === 'negative' && ($item['icon'] ?? null) === 'trend'
+                            ? [Ios::ArrowDownRight, AndroidOutlined::TrendingDown]
+                            : ($icons[$item['icon'] ?? ''] ?? $icons['anomaly']);
+
+                        return $tone + [
+                            'id' => "{$kind}-{$index}",
+                            'text' => $item['text'] ?? '',
+                            'ios' => $ios,
+                            'android' => $android,
+                        ];
+                    })
+                    ->all(),
+            ])
+            ->filter(fn (array $group) => $group['items'] !== [])
+            ->values()
+            ->all();
+    }
+
+    public function openInsight(string $id): void
+    {
+        [$kind, $index] = explode('-', $id);
+        $item = collect($this->insights['items'] ?? [])->where('kind', $kind)->values()->get((int) $index);
+        $link = $item['link'] ?? [];
+
+        $this->navigate(match ($link['type'] ?? null) {
+            'product' => filled($link['id'] ?? null) ? "/stock/item/product/{$link['id']}" : '/stock',
+            'restock' => '/stock/restock',
+            'goals' => '/sales/goals',
+            'events' => '/forecasts',
+            default => '/sales',
+        });
+    }
+
+    /** Thumbnail tint cycle for the top-5 rows, as in the mockup. */
+    public function thumbTone(int $rank): string
+    {
+        return ['warning-soft', 'primary-soft', 'info-soft', 'success-soft', 'surface-variant'][$rank % 5];
+    }
+
+    public function initials(string $name): string
+    {
+        $words = array_values(array_filter(preg_split('/[\s\-—]+/u', $name) ?: [], fn ($word) => mb_strlen($word) > 1 || ctype_alpha($word)));
+
+        return mb_strtoupper(mb_substr($words[0] ?? $name, 0, 1).mb_substr($words[1] ?? '', 0, 1));
+    }
+
+    public function revenue30dTotal(): float
+    {
+        return (float) array_sum($this->revenue30d['revenue'] ?? []);
+    }
+
+    /** Five evenly spaced date ticks under the 30-day curve. */
+    public function revenue30dTicks(): array
+    {
+        $labels = $this->revenue30d['labels'] ?? [];
+        $last = count($labels) - 1;
+
+        return $last < 1 ? $labels : array_map(fn (int $i) => $labels[(int) round($i * $last / 4)], range(0, 4));
+    }
+
+    /** @return array{month: string, day: string, name: string, in: string}|null */
+    public function nextEvent(): ?array
+    {
+        $event = $this->status['next_event'] ?? null;
+
+        if (! $event) {
+            return null;
+        }
+
+        $date = today()->addDays((int) $event['days']);
+
+        return [
+            'month' => mb_strtoupper($date->locale('fr')->isoFormat('MMM')),
+            'day' => $date->format('j'),
+            'name' => $event['name'],
+            'in' => match (true) {
+                $event['days'] <= 0 => 'aujourd’hui',
+                $event['days'] === 1 => 'demain',
+                default => "dans {$event['days']} jours",
+            },
+        ];
     }
 
     public function render(): View

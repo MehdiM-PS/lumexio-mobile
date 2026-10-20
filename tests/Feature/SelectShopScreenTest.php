@@ -6,6 +6,10 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
 
+beforeEach(function () {
+    Http::fake(['*/auth/me*' => Http::response(['user' => ['name' => 'Mehdi Malki', 'email' => 'mehdi@example.test']], 200)]);
+});
+
 it('lists the shops the user can access', function () {
     Http::fake(['*/shops' => Http::response(['shops' => [
         ['id' => 'shop-1', 'name' => 'Ma Boutique', 'domain' => 'ma-boutique.com'],
@@ -13,6 +17,7 @@ it('lists the shops the user can access', function () {
     ]], 200)]);
 
     Native::test(SelectShop::class)
+        ->assertSee('Bienvenue Mehdi')
         ->assertSee('Ma Boutique')
         ->assertSee('Autre Boutique');
 });

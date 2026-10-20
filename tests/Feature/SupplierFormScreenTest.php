@@ -59,7 +59,7 @@ it('is fully accessible', function () {
 
 it('wires the submit button to the submit() callback', function () {
     Native::test(SupplierForm::class)
-        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'supplier-submit' && ($n['props']['on_press'] ?? null) === callbackIdFor('submit'));
+        ->assertElement('pressable', fn (array $n): bool => ($n['ref'] ?? null) === 'supplier-submit' && ($n['on_press'] ?? null) === callbackIdFor('submit'));
 });
 
 it('shows the create-mode title with no id param, and the edit-mode title with one', function () {

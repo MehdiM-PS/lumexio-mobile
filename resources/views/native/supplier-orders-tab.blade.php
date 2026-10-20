@@ -55,7 +55,7 @@
                                 Livraison prévue : {{ $order['expected_delivery_date'] }}
                             @endif
                         </text>
-                        <text class="text-sm font-semibold text-theme-on-surface">{{ number_format($order['total_ht'], 2, ',', ' ') }} €</text>
+                        <text class="text-sm font-semibold text-theme-on-surface">{{ \App\Support\Money::format($order['total_ht'], 2) }}</text>
                     </row>
                 </pressable>
             @empty

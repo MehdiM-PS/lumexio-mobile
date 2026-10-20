@@ -1,179 +1,252 @@
+@use('App\Icons\Ios')
+@use('App\Icons\AndroidOutlined')
+@use('App\Support\Money')
+@use('App\NativeComponents\Screens\Forecasts')
+@php
+    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $overline = 'text-xs uppercase tracking-wide text-theme-on-surface-variant';
+    $confidence = $this->confidence();
+    $lowConfidence = $confidence > 0 && $confidence < 60;
+    $trend = $this->trend();
+    $revenueChart = $this->revenueChart();
+    $productChart = $this->productChart();
+    $heatmap = $this->heatmap();
+    $fill = fn (string $color) => str_starts_with($color, 'theme:') ? 'bg-theme-'.substr($color, 6) : "bg-[{$color}]";
+@endphp
 <refreshable @refresh="refresh">
-    <column fill class="bg-theme-background gap-3 p-4">
-        @php $series = $this->chartSeries(); @endphp
+    <column class="w-full px-5 pt-2 pb-6 gap-4">
+        @include('native.partials.tab-header')
+
+        <column class="w-full">
+            <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Prévisions</text>
+            <text class="mt-1 text-[13] text-theme-ink-muted">Anticipez votre demande et optimisez vos stocks</text>
+        </column>
 
         @if ($lastApiError)
-            <row ref="forecast-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
-                <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
+            <row ref="forecast-error" class="w-full items-center gap-2 rounded-xl bg-theme-danger-soft px-4 py-[10]">
+                <text class="flex-1 text-[13] text-theme-danger-fg">{{ $lastApiError }}</text>
             </row>
         @endif
 
-        <row class="w-full justify-between items-center">
-            <text class="text-lg font-bold text-theme-on-background" font="InstrumentSerif-Regular">Prévisions</text>
-            @php $headerConfidence = $this->headerConfidence(); @endphp
-            @if ($headerConfidence !== null)
-                <text ref="forecast-confidence" class="text-xs text-theme-on-surface-variant">Confiance : {{ $headerConfidence }}%</text>
-            @endif
+        <row class="w-full gap-3">
+            @foreach ($this->kpis() as $kpi)
+                <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                    <text font="medium" class="{{ $overline }}">{{ $kpi['label'] }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-[6] text-[21] tracking-tight text-theme-on-surface">{{ $kpi['value'] }}</text>
+                    <text class="mt-1 text-xs text-theme-on-surface-variant">{{ $kpi['hint'] }}</text>
+                </column>
+            @endforeach
+        </row>
+        <row class="w-full gap-3">
+            <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                <text font="medium" class="{{ $overline }}">Tendance</text>
+                <row class="mt-[6] items-center gap-2">
+                    <column class="h-[30] w-[30] items-center justify-center rounded-full bg-theme-{{ $trend['tone'] === 'primary' ? 'primary-soft' : $trend['tone'].'-soft' }}">
+                        <native:icon :ios="$trend['up'] === false ? Ios::ArrowDownRight : ($trend['up'] ? Ios::ArrowUpRight : Ios::ArrowRight)" :android="$trend['up'] === false ? AndroidOutlined::TrendingDown : ($trend['up'] ? AndroidOutlined::TrendingUp : AndroidOutlined::TrendingFlat)" :size="16" class="text-theme-{{ $trend['tone'] }}-fg" />
+                    </column>
+                    <text ref="forecast-trend" font="bold" class="text-lg text-theme-{{ $trend['tone'] }}-fg">{{ $trend['label'] }}</text>
+                </row>
+                <text class="mt-[6] text-xs text-theme-on-surface-variant">vs semaine précédente</text>
+            </column>
+            <row class="flex-1 items-center gap-[10] rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                <column class="flex-1">
+                    <text font="medium" class="{{ $overline }}">Fiabilité</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" ref="forecast-confidence" font="bold" class="mt-[6] text-[21] text-theme-on-surface">{{ $confidence }} %</text>
+                    <text class="mt-1 text-xs text-theme-on-surface-variant">confiance moyenne</text>
+                </column>
+                <native:lumexio-chart
+                    type="donut"
+                    :labels="['Confiance', '']"
+                    :series="[['data' => [$confidence, max(0, 100 - $confidence)]]]"
+                    :palette="[$lowConfidence ? 'theme:warning' : 'theme:primary', 'theme:surface-variant']"
+                    :legend="false"
+                    :inner-radius="0.68"
+                    total-label=""
+                    center-text=" "
+                    a11y-label="Fiabilité {{ $confidence }} %"
+                    class="h-[56] w-[56]"
+                />
+            </row>
         </row>
 
-        @if ($selectedProductId !== null)
-            <row class="w-full justify-between items-center">
-                <text ref="forecast-selected-product" class="text-sm font-semibold text-theme-on-surface">{{ $selectedProductName }}</text>
-                <button ref="forecast-clear-product" variant="ghost" size="sm" @press="clearProduct">Retour à la vue globale</button>
+        @if ($lowConfidence)
+            <row ref="forecast-low-confidence" class="w-full items-start gap-[10] rounded-[14] bg-theme-warning-soft px-[14] py-3">
+                <native:icon :ios="Ios::ExclamationmarkTriangle" :android="AndroidOutlined::Warning" :size="18" class="text-theme-warning-fg" />
+                <text font="medium" class="flex-1 text-[13] leading-[18px] text-theme-warning-fg">Fiabilité faible : les données historiques sont limitées ou irrégulières. Les prévisions peuvent varier.</text>
             </row>
         @endif
 
-        {{-- The readout that used to live in a <text> above the chart is now
-        drawn inside it: the chart is a web view, so scrubbing it moves a
-        crosshair and updates a tooltip without a bridge round-trip per
-        touch. --}}
-        @if (count($series) > 0)
-            <native:lumexio-chart
-                ref="forecast-chart"
-                type="area"
-                :labels="$this->chartLabels()"
-                :series="$this->chartDatasets()"
-                :focus="$this->chartFocus()"
-                unit=" €"
-                :decimals="2"
-                a11y-label="Évolution du chiffre d’affaires : réalisé et prévu"
-                class="w-full h-[180]"
-            />
-        @endif
-
-        <text class="text-base font-bold text-theme-on-surface pt-2">Stock &amp; réapprovisionnement</text>
-
-        <outlined-text-input ref="stock-search-input" native:model.debounce.400ms="stockSearch" placeholder="Rechercher par nom ou référence" />
-
-        <column class="w-full gap-1">
-            <pressable ref="stock-category-dropdown-toggle" class="w-full rounded-lg bg-theme-surface-variant px-3 py-[10]" @press="toggleStockCategoryDropdown">
-                <row class="w-full items-center">
-                    <text class="flex-1 text-sm font-semibold text-theme-on-surface">
-                        {{ $stockCategoryId !== null ? (collect($stockCategories)->firstWhere('id', $stockCategoryId)['name'] ?? 'Catégorie') : 'Toutes les catégories' }}
-                    </text>
+        <column ref="forecast-revenue" class="{{ $card }} p-4">
+            <text font="semibold" class="text-base text-theme-on-surface">Prévision du chiffre d'affaires</text>
+            <row class="mt-[6] gap-[14]">
+                <row class="items-center gap-[6]">
+                    <column class="h-[3] w-[14] rounded-[2] bg-theme-chart" />
+                    <text class="text-xs text-theme-ink-muted">CA réel</text>
                 </row>
-            </pressable>
+                <row class="items-center gap-[6]">
+                    <row class="w-[14] gap-[2]">
+                        <column class="h-[3] w-[6] rounded-[2] bg-theme-warning" />
+                        <column class="h-[3] w-[6] rounded-[2] bg-theme-warning" />
+                    </row>
+                    <text class="text-xs text-theme-ink-muted">CA prévu</text>
+                </row>
+            </row>
+            @if ($revenueChart['labels'] !== [])
+                <native:lumexio-chart
+                    ref="forecast-chart"
+                    type="line"
+                    :labels="$revenueChart['labels']"
+                    :series="$revenueChart['series']"
+                    :focus="$revenueChart['today']"
+                    :marker="$revenueChart['today']"
+                    :unit="' '.Money::symbol()"
+                    :axis="false"
+                    :legend="false"
+                    a11y-label="Chiffre d'affaires réel et prévu ; prévision à 30 jours : {{ Money::format($summary['forecast_30d'] ?? 0, 0) }}"
+                    class="w-full h-[170] mt-[14]"
+                />
+                <row class="w-full mt-[6] justify-between">
+                    @foreach ($revenueChart['ticks'] as $tick)
+                        <text font="{{ $tick['today'] ? 'bold' : 'default' }}" class="text-[11] {{ $tick['today'] ? 'text-theme-on-surface' : 'text-theme-on-surface-variant' }}">{{ $tick['label'] }}</text>
+                    @endforeach
+                </row>
+                <text class="mt-[10] text-xs text-theme-on-surface-variant">Glissez sur la courbe pour lire une date.</text>
+            @else
+                <text class="mt-3 text-sm text-theme-on-surface-variant">Pas encore assez d'historique pour prévoir le chiffre d'affaires.</text>
+            @endif
+        </column>
 
-            @if ($stockCatOpen)
-                <column ref="stock-category-dropdown" class="w-full gap-1 rounded-lg bg-theme-surface border border-theme-outline p-2">
-                    <outlined-text-input ref="stock-category-search-input" native:model.debounce.200ms="stockCategorySearch" placeholder="Rechercher une catégorie" />
+        <column class="w-full">
+            <row class="w-full mb-[10] items-end justify-between">
+                <text font="semibold" class="text-base text-theme-on-surface">Évènements</text>
+            </row>
+            @if ($this->eventCards() !== [])
+                <scroll-view axis="horizontal" :shows-indicators="false" class="w-full">
+                    <row class="gap-[10] pt-[2] pb-[6]">
+                        @foreach ($this->eventCards() as $event)
+                            <row class="items-center gap-[10] rounded-[14] bg-theme-surface border border-theme-card-line shadow-sm py-[10] pl-[10] pr-[14]">
+                                <column class="w-[40] rounded-[9] border border-theme-outline">
+                                    <column class="w-full items-center rounded-[8] py-[2] {{ $fill($event['color']) }}">
+                                        <text font="bold" class="text-[9] tracking-wider text-white">{{ $event['month'] }}</text>
+                                    </column>
+                                    <column class="w-full items-center pt-[1] pb-[2]">
+                                        <text font="bold" class="text-base text-theme-on-surface">{{ $event['day'] }}</text>
+                                    </column>
+                                </column>
+                                <column class="gap-0">
+                                    <text font="semibold" class="text-sm text-theme-on-surface">{{ $event['name'] }}</text>
+                                    <text class="text-xs text-theme-on-surface-variant">{{ $event['when'] }}</text>
+                                </column>
+                            </row>
+                        @endforeach
+                    </row>
+                </scroll-view>
+            @else
+                <text class="text-sm text-theme-on-surface-variant">Aucun évènement à venir.</text>
+            @endif
+        </column>
 
-                    <pressable ref="stock-category-option-all" class="w-full px-3 py-[10]" @press="selectStockCategory(null)">
-                        <text class="text-sm font-semibold text-theme-on-surface">Toutes les catégories</text>
-                    </pressable>
-                    @foreach ($this->filteredStockCategories() as $category)
-                        <pressable ref="stock-category-option-{{ $category['id'] }}" class="w-full px-3 py-[10]" @press="selectStockCategory({{ $category['id'] }})">
-                            <text class="text-sm font-semibold text-theme-on-surface">{{ $category['name'] }}</text>
+        <column ref="forecast-seasonality" class="{{ $card }} p-4">
+            <text font="semibold" class="text-base text-theme-on-surface">Saisonnalité des ventes</text>
+            <column class="w-full mt-3">
+                @include('native.partials.segmented', [
+                    'ref' => 'forecast-heatmap-metric',
+                    'options' => array_values(Forecasts::HEATMAP_METRICS),
+                    'selected' => $heatmapMetric,
+                    'method' => 'setHeatmapMetric',
+                    'height' => 32,
+                ])
+            </column>
+            <column class="w-full mt-[14] gap-[3]">
+                <row class="w-full gap-[3]">
+                    <column class="w-[26]" />
+                    @foreach ($heatmap['months'] as $month)
+                        <text class="flex-1 text-center text-[9] text-theme-on-surface-variant">{{ $month }}</text>
+                    @endforeach
+                </row>
+                @foreach ($heatmap['rows'] as $row)
+                    <row class="w-full items-center gap-[3]">
+                        <text class="w-[26] text-[10] text-theme-on-surface-variant">{{ $row['day'] }}</text>
+                        @foreach ($row['cells'] as $level)
+                            <column class="flex-1 aspect-square rounded-[4] bg-theme-heat-{{ $level }}" />
+                        @endforeach
+                    </row>
+                @endforeach
+            </column>
+            <row class="w-full mt-3 items-center justify-between">
+                <text class="text-[11] text-theme-on-surface-variant">{{ $this->heatmapHint() }}</text>
+                <row class="items-center gap-[3]">
+                    <text class="text-[11] text-theme-on-surface-variant">Faible</text>
+                    @foreach (range(1, 5) as $level)
+                        <column class="h-[10] w-[10] rounded-[3] bg-theme-heat-{{ $level }}" />
+                    @endforeach
+                    <text class="text-[11] text-theme-on-surface-variant">Pic</text>
+                </row>
+            </row>
+        </column>
+
+        <column ref="forecast-product" class="{{ $card }} p-4">
+            <text font="semibold" class="text-base text-theme-on-surface">Prévision par produit</text>
+            <text class="mt-[2] text-xs text-theme-on-surface-variant">CA réel + prévision avec bande de confiance</text>
+            <row class="w-full h-[42] mt-3 items-center gap-2 rounded-[10] border border-theme-outline bg-theme-surface pl-3 pr-3">
+                <native:icon :ios="Ios::Magnifyingglass" :android="AndroidOutlined::Search" :size="18" class="text-theme-on-surface-variant" />
+                <native:bare-text-input ref="forecast-product-search" native:model.debounce.400ms="productSearch" :placeholder="$selectedProductName ?? 'Rechercher un produit...'" a11y-label="Rechercher un produit" class="flex-1 text-sm" />
+            </row>
+            @if ($productResults !== [])
+                <column class="w-full mt-[6] rounded-xl border border-theme-outline bg-theme-surface">
+                    @foreach ($productResults as $product)
+                        <pressable ref="forecast-product-{{ $product['id'] }}" class="w-full px-3 py-[10]" @press="selectProduct({{ $product['id'] }})">
+                            <text font="semibold" class="text-sm text-theme-on-surface">{{ $product['name'] }}</text>
                         </pressable>
+                        @unless ($loop->last)
+                            <column class="w-full h-[1] bg-theme-outline" />
+                        @endunless
                     @endforeach
                 </column>
             @endif
+            @if ($productChart['labels'] !== [])
+                <native:lumexio-chart
+                    ref="forecast-product-chart"
+                    type="line"
+                    :labels="$productChart['labels']"
+                    :series="$productChart['series']"
+                    :marker="$productChart['today']"
+                    :unit="' '.Money::symbol()"
+                    :axis="false"
+                    :grid="false"
+                    :legend="false"
+                    a11y-label="Ventes réelles et prévisions avec intervalle de confiance : {{ $selectedProductName }}"
+                    class="w-full h-[110] mt-[14]"
+                />
+                <text class="mt-2 text-[11] leading-[15px] text-theme-on-surface-variant">Trait plein : ventes réelles · pointillés : prévision · zone teintée : intervalle de confiance.</text>
+            @elseif ($selectedProductId !== null)
+                <text class="mt-3 text-sm text-theme-on-surface-variant">Aucune prévision disponible pour ce produit.</text>
+            @endif
         </column>
 
-        <row class="w-full items-center justify-between rounded-lg bg-theme-surface-variant px-3 py-[10]">
-            <text class="text-sm font-semibold text-theme-on-surface">Masquer les produits inactifs</text>
-            <toggle ref="stock-toggle-hide-inactive" a11y-label="Masquer les produits inactifs" native:model="stockHideInactive" />
-        </row>
-        <row class="w-full items-center justify-between rounded-lg bg-theme-surface-variant px-3 py-[10]">
-            <text class="text-sm font-semibold text-theme-on-surface">Masquer les produits en rupture</text>
-            <toggle ref="stock-toggle-hide-oos" a11y-label="Masquer les produits en rupture" native:model="stockHideOOS" />
-        </row>
-
-        {{-- A narrow phone width can't fit a 5-column table without either
-        cramming cell text into unreadable slivers or letting long product
-        names/references wrap and collide with neighboring cells — so stock
-        items render as one field per line inside a card instead of table
-        columns, and sorting moves to a horizontal row of tappable pills
-        mirroring the mockup's chip filters above. Each pill is a plain
-        `<pressable>` (not a `<chip>`) bound via `@press`, not `@change` —
-        `<chip>`'s two-way native:model binding round-trips through the
-        client's own local selected state (see the toggle/chip echo-loop
-        fixes elsewhere on this screen and in Sales/Alerts/Recommendations),
-        which would fight the "tap the active column again to flip
-        direction" behavior setStockSort() relies on. A plain press has no
-        such echo, so setStockSort() keeps working exactly as before. --}}
-        <text class="text-xs font-bold text-theme-on-surface-variant">Trier par</text>
-        <scroll-view horizontal class="gap-2">
-            @php
-                $stockSortOptions = [
-                    'name' => 'Nom',
-                    'stock' => 'Stock',
-                    'avg_sales' => 'Vente moy./mois',
-                    'days_left' => 'Jrs avant rupture',
-                ];
-            @endphp
-            @foreach ($stockSortOptions as $column => $label)
-                <pressable
-                    ref="stock-sort-{{ $column === 'avg_sales' ? 'avg-sales' : ($column === 'days_left' ? 'days-left' : $column) }}"
-                    class="rounded-full px-[12] py-[7] {{ $stockSort === $column ? 'bg-theme-primary' : 'bg-theme-surface-variant' }}"
-                    @press="setStockSort('{{ $column }}')"
-                >
-                    <text class="text-xs font-semibold {{ $stockSort === $column ? 'text-theme-on-primary' : 'text-theme-on-surface' }}">{{ $label }}{{ $stockSort === $column ? ($stockDir === 'asc' ? ' ↑' : ' ↓') : '' }}</text>
-                </pressable>
-            @endforeach
-        </scroll-view>
-        {{-- Demande 30j: data-only, not sortable — the /products endpoint
-        has no server-side sort for it (SERVER_SORTABLE_COLUMNS) and there's
-        no client-side-sort need like avg_sales, so it gets no pill above;
-        it still shows on every card below. --}}
-
-        <column class="w-full gap-2">
-            @forelse ($stockItems as $item)
-                <pressable
-                    ref="stock-row-{{ $item['id'] }}"
-                    class="w-full items-start gap-2 rounded-lg border border-theme-outline bg-theme-surface px-4 py-[12]"
-                    @press="selectStockItem({{ $item['id'] }})"
-                >
-                    <row class="w-full justify-between items-start">
-                        <column class="flex-1 gap-0">
-                            <text class="text-sm font-bold text-theme-on-surface">{{ $item['name'] ?? '' }}</text>
-                            <text class="text-xs text-theme-on-surface-variant">{{ $item['reference'] ?? '' }}</text>
-                        </column>
-                        <text ref="stock-row-{{ $item['id'] }}-quantity" class="text-sm font-semibold {{ $this->stockQuantityColorClass($item) }}">{{ $item['quantity'] ?? 0 }} en stock</text>
-                    </row>
-                    <row class="w-full justify-between">
-                        <column class="gap-0">
-                            <text class="text-[10] text-theme-on-surface-variant">Vente moy./mois</text>
-                            <text ref="stock-row-{{ $item['id'] }}-avg-sales" class="text-sm font-semibold text-theme-on-surface">{{ $item['average_monthly_sales'] ?? 0 }}</text>
-                        </column>
-                        <column class="gap-0">
-                            <text class="text-[10] text-theme-on-surface-variant">Demande 30j</text>
-                            <text ref="stock-row-{{ $item['id'] }}-demand" class="text-sm font-semibold text-theme-on-surface">{{ $item['demand_30d'] ?? 0 }}</text>
-                        </column>
-                        <column class="items-end gap-0">
-                            <text class="text-[10] text-theme-on-surface-variant">Jrs avant rupture</text>
-                            <text ref="stock-row-{{ $item['id'] }}-days-left" class="text-sm font-semibold {{ $this->stockDaysLeftColorClass($item) }}">{{ $this->stockDaysLeftText($item) }}</text>
-                        </column>
+        <column ref="forecast-products" class="{{ $card }} px-4 pt-4 pb-1">
+            <text font="semibold" class="text-base text-theme-on-surface">Par produit · 30 jours</text>
+            <row class="w-full mt-[10] gap-2 py-2">
+                <text font="semibold" class="flex-1 text-[11] uppercase tracking-wider text-theme-on-surface-variant">Produit</text>
+                <text font="semibold" class="w-[70] text-right text-[11] uppercase tracking-wider text-theme-on-surface-variant">Qté</text>
+                <text font="semibold" class="w-[80] text-right text-[11] uppercase tracking-wider text-theme-on-surface-variant">CA prévu</text>
+            </row>
+            <column class="w-full h-[1] bg-theme-outline" />
+            @forelse ($this->productRows() as $product)
+                <pressable class="w-full py-[11]" @navigate="'/stock/item/product/'.$product['id']">
+                    <row class="w-full items-center gap-2">
+                        <text font="semibold" class="flex-1 text-[13] text-theme-on-surface" :max-lines="1">{{ $product['name'] }}</text>
+                        <text class="w-[70] text-right text-[13] text-theme-ink-muted">{{ $product['quantity'] }}</text>
+                        <text font="bold" class="w-[80] text-right text-[13] text-theme-on-surface">{{ $product['revenue'] }}</text>
                     </row>
                 </pressable>
+                @unless ($loop->last)
+                    <column class="w-full h-[1] bg-theme-outline" />
+                @endunless
             @empty
-                <text ref="stock-empty" class="px-3 py-[16] text-center text-sm text-theme-on-surface-variant">Aucun produit ne correspond aux filtres.</text>
+                <text class="py-3 text-sm text-theme-on-surface-variant">Aucune prévision produit pour le moment.</text>
             @endforelse
         </column>
-
-        <row class="w-full items-center justify-between">
-            <text ref="stock-page-range" class="text-xs font-semibold text-theme-on-surface-variant">{{ $this->stockRangeLabel() }}</text>
-            <row class="gap-2">
-                <button ref="stock-page-prev" variant="ghost" size="sm" icon="chevron.left" a11y-label="Page précédente" @press="stockPagePrev" :disabled="$stockPage <= 1" />
-                <button ref="stock-page-next" variant="ghost" size="sm" icon="chevron.right" a11y-label="Page suivante" @press="stockPageNext" :disabled="$stockPage >= $stockLastPage" />
-            </row>
-        </row>
-
-        <outlined-text-input ref="forecast-product-search" native:model.debounce.400ms="productSearch" label="Rechercher un produit" placeholder="Nom ou référence" />
-
-        @if (count($productResults) > 0)
-            <column class="w-full gap-1">
-                @foreach ($productResults as $product)
-                    <pressable
-                        ref="forecast-product-result-{{ $product['id'] }}"
-                        class="w-full rounded-lg bg-theme-surface-variant px-4 py-[8]"
-                        @press="selectProduct({{ $product['id'] }})"
-                    >
-                        <text class="text-sm text-theme-on-surface">{{ $product['name'] }}</text>
-                    </pressable>
-                @endforeach
-            </column>
-        @endif
 
         @include('native.partials.shop-switcher-sheet')
         @include('native.partials.account-sheet', [

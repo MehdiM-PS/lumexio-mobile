@@ -9,9 +9,9 @@ use Native\Mobile\Testing\Native;
 it('renders the login form', function () {
     Native::test(Login::class)
         ->assertSee('Lumexio')
-        ->assertElement('outlined_text_input', fn (array $node): bool => ($node['ref'] ?? null) === 'email-input')
-        ->assertElement('outlined_text_input', fn (array $node): bool => ($node['ref'] ?? null) === 'password-input')
-        ->assertElement('button', fn (array $node): bool => ($node['ref'] ?? null) === 'submit-button');
+        ->assertElement('bare_text_input', fn (array $node): bool => ($node['ref'] ?? null) === 'email-input')
+        ->assertElement('bare_text_input', fn (array $node): bool => ($node['ref'] ?? null) === 'password-input')
+        ->assertElement('pressable', fn (array $node): bool => ($node['ref'] ?? null) === 'submit-button' && ($node['on_press'] ?? null) === callbackIdFor('submit'));
 });
 
 it('logs in and navigates to shop selection on success', function () {
@@ -59,8 +59,11 @@ it('renders the logo image, headline, and trust badges', function () {
         ->assertSee('Hébergé en France');
 });
 
-it('opens the marketing site instead of submitting when the signup CTA is tapped', function () {
-    Browser::shouldReceive('open')->once()->with(Mockery::pattern('/^https:\/\//'));
+it('never sends the user to the web app to sign up', function () {
+    Browser::shouldReceive('open', 'inApp')->never();
 
-    Native::test(Login::class)->call('openSignup');
+    $screen = Native::test(Login::class);
+
+    expect(method_exists($screen->instance(), 'openSignup'))->toBeFalse();
+    $screen->assertDontSee('Essai gratuit');
 });

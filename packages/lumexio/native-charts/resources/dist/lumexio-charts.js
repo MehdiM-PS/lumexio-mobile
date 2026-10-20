@@ -55,7 +55,11 @@
             notes: s.notes || [],
             color: s.color || PALETTE[i % PALETTE.length],
             dashed: !!s.dashed,
-            fill: s.fill === undefined ? TYPE === 'area' : !!s.fill
+            fill: s.fill === undefined ? TYPE === 'area' : !!s.fill,
+            // Optional confidence band drawn behind the line.
+            low: (s.low || []).map(toNumber),
+            high: (s.high || []).map(toNumber),
+            bandColor: s.bandColor || null
         };
     });
 
@@ -191,8 +195,8 @@
             }
         } else {
             series.forEach(function (s) {
-                s.data.forEach(function (v) {
-                    if (v === null) {
+                s.data.concat(s.high, s.low).forEach(function (v) {
+                    if (v === null || v === undefined) {
                         return;
                     }
                     max = Math.max(max, v);
@@ -308,11 +312,11 @@
         }, 0);
         var gutter = IS_HBAR
             ? Math.min(110, 8 + textWidth(longestLabelText()))
-            : Math.max(24, widestTick + 8);
+            : (C.axis === false ? 0 : Math.max(24, widestTick + 8));
         var edgeLeft = IS_HBAR || IS_BAR ? 0 : textWidth(LABELS[0]) / 2;
         var edgeRight = IS_HBAR ? 8 : textWidth(LABELS[COUNT - 1]) / 2;
         var padLeft = Math.max(gutter, edgeLeft);
-        var padRight = Math.max(8, edgeRight);
+        var padRight = C.axis === false ? edgeRight : Math.max(8, edgeRight);
         var padTop = 10;
         var padBottom = IS_HBAR ? 18 : 20;
 
@@ -332,7 +336,9 @@
             if (IS_HBAR) {
                 return r(padTop + ((index + 0.5) / Math.max(1, COUNT)) * plotH);
             }
-            if (IS_BAR) {
+            // `centered` puts line points mid-slot, like bars — for a line
+            // drawn over a separately rendered bar chart.
+            if (IS_BAR || C.centered) {
                 return r(padLeft + ((index + 0.5) / Math.max(1, COUNT)) * plotW);
             }
 
@@ -357,12 +363,13 @@
                 var p = value(tick);
                 svg += IS_HBAR
                     ? '<line x1="' + p + '" y1="' + padTop + '" x2="' + p + '" y2="' + (padTop + plotH) + '" stroke="' + GRID + '" stroke-width="1"/>'
-                    : '<line x1="' + padLeft + '" y1="' + p + '" x2="' + (padLeft + plotW) + '" y2="' + p + '" stroke="' + GRID + '" stroke-width="1"/>';
+                    : '<line x1="' + padLeft + '" y1="' + p + '" x2="' + (padLeft + plotW) + '" y2="' + p + '" stroke="' + GRID + '" stroke-width="1"'
+                        + (C.axis === false && tick !== domain.min ? ' stroke-dasharray="2 4"' : '') + '/>';
             });
         }
 
         // Value-axis labels
-        ticks.forEach(function (tick) {
+        (C.axis === false ? [] : ticks).forEach(function (tick) {
             var p = value(tick);
             svg += IS_HBAR
                 ? '<text class="ax" x="' + p + '" y="' + (padTop + plotH + 13) + '" text-anchor="middle">' + escapeHtml(formatAxis(tick)) + '</text>'
@@ -375,6 +382,13 @@
             svg += drawBars(value, slot, domain);
         } else {
             svg += drawLines(value, slot, domain);
+        }
+
+        // A fixed reference line (e.g. "today") independent of the crosshair.
+        if (typeof C.marker === 'number' && C.marker >= 0 && C.marker < COUNT && !IS_HBAR) {
+            var mx = slot(C.marker);
+            svg += '<line x1="' + mx + '" y1="' + padTop + '" x2="' + mx + '" y2="' + (padTop + plotH)
+                + '" stroke="' + MUTED + '" stroke-opacity="0.6" stroke-width="1" stroke-dasharray="3 3"/>';
         }
 
         svg += drawCategoryLabels(slot, padTop, plotH, padLeft, plotW, view, span);
@@ -413,13 +427,33 @@
                 points.push(v === null || v === undefined ? null : { x: slot(i), y: value(v) });
             }
 
+            if (s.high.length && s.low.length) {
+                var upper = [];
+                var lower = [];
+                for (var b = 0; b < COUNT; b++) {
+                    if (s.high[b] !== null && s.high[b] !== undefined && s.low[b] !== null && s.low[b] !== undefined) {
+                        upper.push({ x: slot(b), y: value(s.high[b]) });
+                        lower.unshift({ x: slot(b), y: value(s.low[b]) });
+                    }
+                }
+                if (upper.length > 1) {
+                    svg += '<path class="band" d="' + smoothPath(upper) + 'L' + smoothPath(lower).slice(1) + 'Z" fill="'
+                        + (s.bandColor || s.color) + '" fill-opacity="' + (s.bandColor ? 1 : 0.12) + '"/>';
+                }
+            }
+
             segments(points).forEach(function (run) {
                 var d = smoothPath(run);
 
                 if (s.fill && run.length > 1) {
                     var base = value(Math.max(0, domain.min));
                     var area = d + 'L' + run[run.length - 1].x + ' ' + base + 'L' + run[0].x + ' ' + base + 'Z';
-                    svg += '<path class="fill" d="' + area + '" fill="' + s.color + '" fill-opacity="0.15"/>';
+                    var gradientId = 'fill' + si;
+                    svg += '<defs><linearGradient id="' + gradientId + '" x1="0" y1="0" x2="0" y2="1">'
+                        + '<stop offset="0" stop-color="' + s.color + '" stop-opacity="0.16"/>'
+                        + '<stop offset="1" stop-color="' + s.color + '" stop-opacity="0"/>'
+                        + '</linearGradient></defs>'
+                        + '<path class="fill" d="' + area + '" fill="url(#' + gradientId + ')"/>';
                 }
 
                 svg += '<path class="ln" d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2.5"'
@@ -629,7 +663,7 @@
         var cx = r(width / 2);
         var cy = r(height / 2);
         var radius = r(Math.max(10, Math.min(width, height) / 2 - 10));
-        var inner = TYPE === 'donut' ? r(radius * 0.58) : 0;
+        var inner = TYPE === 'donut' ? r(radius * (C.innerRadius || 0.58)) : 0;
         var angle = -Math.PI / 2;
         var svg = '';
 
@@ -657,11 +691,13 @@
                 }
             });
 
-            var headline = focusedSlice ? formatValue(focusedSlice.value) : formatValue(total);
-            var caption = focusedSlice ? focusedSlice.label : (C.totalLabel || 'Total');
+            var headline = focusedSlice ? formatValue(focusedSlice.value) : (C.centerText || formatValue(total));
+            var caption = focusedSlice ? focusedSlice.label : (C.totalLabel !== undefined ? C.totalLabel : 'Total');
 
-            svg += '<text class="ct" x="' + cx + '" y="' + (cy + 1) + '" text-anchor="middle">' + escapeHtml(headline) + '</text>'
-                + '<text class="cs" x="' + cx + '" y="' + (cy + 16) + '" text-anchor="middle">' + escapeHtml(caption) + '</text>';
+            svg += caption === ''
+                ? '<text class="ct" x="' + cx + '" y="' + (cy + 5) + '" text-anchor="middle">' + escapeHtml(headline) + '</text>'
+                : '<text class="ct" x="' + cx + '" y="' + (cy + 1) + '" text-anchor="middle">' + escapeHtml(headline) + '</text>'
+                    + '<text class="cs" x="' + cx + '" y="' + (cy + 16) + '" text-anchor="middle">' + escapeHtml(caption) + '</text>';
         }
 
         geom = { cx: cx, cy: cy, radius: radius, inner: inner, total: total, slices: slices };
@@ -715,7 +751,7 @@
         var body = IS_PIE ? drawPie(width, height) : drawCartesian(width, height);
         var enter = state.entered ? '' : ' enter';
 
-        host.innerHTML = '<svg class="cv' + enter + '" width="100%" height="100%" viewBox="0 0 ' + width + ' ' + height
+        host.innerHTML = '<svg class="cv t-' + TYPE + enter + '" width="100%" height="100%" viewBox="0 0 ' + width + ' ' + height
             + '" role="img" aria-label="' + escapeHtml(C.summary || '') + '">' + body + '</svg>';
 
         state.entered = true;

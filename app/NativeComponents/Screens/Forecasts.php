@@ -5,14 +5,30 @@ namespace App\NativeComponents\Screens;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\Services\LumexioApi;
+use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 
+/**
+ * Prévisions: forecast KPIs, the 30-day CA real/forecast curve with its
+ * confidence band, upcoming events, the weekday × month seasonality grid,
+ * a per-product forecast, and the 30-day forecast per product. Everything
+ * comes from GET /forecasts except the seasonality, built from a year of
+ * GET /orders/stats daily totals (the web app computes it server-side).
+ */
 class Forecasts extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+
+    public const HEATMAP_METRICS = ['revenue' => 'CA / jour', 'basket' => 'Panier moy.', 'orders' => 'Commandes'];
+
+    private const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+    private const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+
+    private const EVENT_COLORS = ['#D97706', 'theme:primary', '#3B82F6', '#DB2777', '#8B5CF6'];
 
     public array $historical = [];
 
@@ -20,49 +36,30 @@ class Forecasts extends NativeComponent
 
     public array $summary = [];
 
-    public ?int $selectedProductId = null;
+    public array $topProducts = [];
 
-    public ?string $selectedProductName = null;
+    public array $events = [];
+
+    /** Daily {date, count, total} for the last 12 months. */
+    public array $daily = [];
+
+    public int $heatmapMetric = 0;
 
     public string $productSearch = '';
 
     public array $productResults = [];
 
-    public string $stockSearch = '';
+    public ?int $selectedProductId = null;
 
-    public ?int $stockCategoryId = null;
+    public ?string $selectedProductName = null;
 
-    public string $stockCategorySearch = '';
+    public array $productHistorical = [];
 
-    public bool $stockCatOpen = false;
-
-    public bool $stockHideInactive = true;
-
-    public bool $stockHideOOS = false;
-
-    public string $stockSort = 'name';
-
-    public string $stockDir = 'asc';
-
-    public int $stockPage = 1;
-
-    public array $stockItems = [];
-
-    public array $stockCategories = [];
-
-    public int $stockLastPage = 1;
-
-    /** Read from the /products response's pagination.total, for stockRangeLabel(). */
-    public int $stockTotal = 0;
-
-    /** Read from the /products response's pagination.per_page, for stockRangeLabel(). */
-    public int $stockPerPage = 20;
-
-    /** sort values the /products endpoint accepts server-side (Task 1) — avg_sales is client-side-only, see setStockSort(). */
-    private const array SERVER_SORTABLE_COLUMNS = ['name', 'stock', 'days_left'];
+    public array $productForecasts = [];
 
     public function mount(): void
     {
+        $this->loadCurrentUser();
         $this->load();
     }
 
@@ -76,423 +73,220 @@ class Forecasts extends NativeComponent
     private function load(): void
     {
         $this->resetApiError();
-        // Loaded first, matching Dashboard/Alerts/Orders/Stock/Recommendations
-        // — so that when both this and the screen's own fetch fail, the
-        // screen's own error is the one left in $lastApiError.
-        $this->loadCurrentUser();
+        $api = app(LumexioApi::class);
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/forecasts', array_filter([
-            'product_id' => $this->selectedProductId,
-        ])));
-
+        $data = $this->callApi(fn () => $api->get('/forecasts'));
         $this->historical = $data['historical'] ?? [];
         $this->forecasts = $data['forecasts'] ?? [];
         $this->summary = $data['summary'] ?? [];
+        $this->topProducts = array_slice($data['top_product_forecasts'] ?? [], 0, 5);
+        $this->events = array_slice($data['upcoming_events'] ?? [], 0, 6);
 
-        $this->loadStockCategories();
-        $this->loadStock();
+        $this->daily = $this->callApi(fn () => $api->get('/orders/stats', [
+            'start_date' => today()->subYear()->toDateString(),
+            'end_date' => today()->toDateString(),
+        ]))['stats']['daily_breakdown'] ?? [];
+
+        if ($this->selectedProductId === null && ($first = $this->topProducts[0] ?? null)) {
+            $this->selectedProductId = (int) $first['product_id'];
+            $this->selectedProductName = $first['name'];
+        }
+        $this->loadProductForecast();
+    }
+
+    private function loadProductForecast(): void
+    {
+        if ($this->selectedProductId === null) {
+            return;
+        }
+
+        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/forecasts', ['product_id' => $this->selectedProductId]));
+        $this->productHistorical = $data['historical'] ?? [];
+        $this->productForecasts = $data['forecasts'] ?? [];
     }
 
     public function updatedProductSearch(): void
     {
-        if (mb_strlen($this->productSearch) < 2) {
-            $this->productResults = [];
-
-            return;
-        }
-
-        $this->resetApiError();
-
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/products', [
-            'search' => $this->productSearch,
-            'per_page' => 10,
-        ]));
-
-        $this->productResults = $data['products'] ?? [];
+        $this->productResults = mb_strlen(trim($this->productSearch)) < 2 ? [] : array_map(
+            fn (array $product) => ['id' => $product['id'], 'name' => $product['name']],
+            $this->callApi(fn () => app(LumexioApi::class)->get('/products', ['search' => $this->productSearch, 'per_page' => 6]))['products'] ?? [],
+        );
     }
 
     public function selectProduct(int $productId): void
     {
-        $product = collect($this->productResults)->firstWhere('id', $productId);
-
         $this->selectedProductId = $productId;
-        $this->selectedProductName = $product['name'] ?? null;
-        $this->productSearch = '';
+        $this->selectedProductName = collect($this->productResults)->firstWhere('id', $productId)['name'] ?? $this->selectedProductName;
         $this->productResults = [];
-        $this->refresh();
+        $this->productSearch = '';
+        $this->loadProductForecast();
     }
 
-    public function clearProduct(): void
+    public function setHeatmapMetric(int $index): void
     {
-        $this->selectedProductId = null;
-        $this->selectedProductName = null;
-        $this->refresh();
+        $this->heatmapMetric = $index;
     }
 
-    private function loadStockCategories(): void
+    public function confidence(): int
     {
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/products/categories'));
-
-        $this->stockCategories = $data['categories'] ?? [];
+        return (int) ($this->summary['confidence'] ?? 0);
     }
 
-    /**
-     * `stockCategorySearch` filters this already-loaded list client-side —
-     * /products/categories (Task 1) has no search param of its own, and the
-     * category count per shop is small enough that a client-side filter over
-     * the full list is simpler than adding server-side search support.
-     *
-     * @return list<array{id: int, name: string}>
-     */
-    public function filteredStockCategories(): array
+    /** @return list<array<string, string>> */
+    public function kpis(): array
     {
-        $search = mb_strtolower(trim($this->stockCategorySearch));
-
-        if ($search === '') {
-            return $this->stockCategories;
-        }
-
-        return collect($this->stockCategories)
-            ->filter(fn (array $category) => str_contains(mb_strtolower($category['name'] ?? ''), $search))
-            ->values()
-            ->all();
+        return [
+            ['label' => 'Prévision 7 j', 'value' => Money::format($this->summary['forecast_7d'] ?? 0, 0), 'hint' => 'vs '.Money::format($this->summary['historical_7d'] ?? 0, 0).' (7 j passés)'],
+            ['label' => 'Prévision 30 j', 'value' => Money::format($this->summary['forecast_30d'] ?? 0, 0), 'hint' => 'vs '.Money::format($this->summary['historical_30d'] ?? 0, 0).' (30 j passés)'],
+        ];
     }
 
-    /**
-     * Callers outside load() (search, category select, both toggles, sort,
-     * pagination) are responsible for calling resetApiError() first, same
-     * contract as updatedProductSearch() — load() already resets once for
-     * its whole sequential chain (forecasts, then categories, then this),
-     * so resetting again in here would wipe a genuine forecasts/categories
-     * failure the moment this call happens to succeed.
-     */
-    private function loadStock(): void
+    /** @return array{label: string, tone: string, up: bool|null} */
+    public function trend(): array
     {
-        // avg_sales is client-side-only (see setStockSort()) — the /products
-        // endpoint 422s on any sort value outside SERVER_SORTABLE_COLUMNS, so
-        // never send it.
-        $sort = in_array($this->stockSort, self::SERVER_SORTABLE_COLUMNS, true) ? $this->stockSort : null;
-
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/products', array_filter([
-            'search' => $this->stockSearch ?: null,
-            'category_ids' => $this->stockCategoryId !== null ? [$this->stockCategoryId] : null,
-            'include_inactive' => ! $this->stockHideInactive,
-            'exclude_out_of_stock' => $this->stockHideOOS,
-            'sort' => $sort,
-            'dir' => $this->stockDir,
-            'page' => $this->stockPage,
-            'per_page' => 20,
-        ], fn ($value) => $value !== null)));
-
-        if ($data === null) {
-            // Failed request: clear the listing (matches the rest of this
-            // screen's error convention — error banner + empty data, see
-            // load()/loadStockCategories()) but leave stockLastPage/
-            // stockTotal/stockPerPage untouched. stockPagePrev()/
-            // stockPageNext() roll $stockPage back to its pre-request value
-            // on failure — if this method also reset those pagination
-            // fields to their empty-response defaults, the rollback would
-            // still leave stockRangeLabel() showing "0 sur 0" and the
-            // Prev/Next buttons disabled against a stale stockLastPage of 1.
-            $this->stockItems = [];
-
-            return;
-        }
-
-        $this->stockItems = $data['products'] ?? [];
-        $this->stockLastPage = $data['pagination']['last_page'] ?? 1;
-        $this->stockTotal = $data['pagination']['total'] ?? 0;
-        $this->stockPerPage = $data['pagination']['per_page'] ?? 20;
-
-        if ($this->stockSort === 'avg_sales') {
-            $this->sortStockItemsByAvgSales();
-        }
-    }
-
-    public function updatedStockSearch(): void
-    {
-        $this->resetApiError();
-        $this->stockPage = 1;
-        $this->loadStock();
-    }
-
-    public function selectStockCategory(?int $id): void
-    {
-        $this->resetApiError();
-        $this->stockCategoryId = $id;
-        $this->stockCatOpen = false;
-        $this->stockCategorySearch = '';
-        $this->stockPage = 1;
-        $this->loadStock();
-    }
-
-    public function toggleStockCategoryDropdown(): void
-    {
-        $this->stockCatOpen = ! $this->stockCatOpen;
-        $this->stockCategorySearch = '';
-    }
-
-    public function updatedStockHideInactive(): void
-    {
-        $this->resetApiError();
-        $this->stockPage = 1;
-        $this->loadStock();
-    }
-
-    public function updatedStockHideOOS(): void
-    {
-        $this->resetApiError();
-        $this->stockPage = 1;
-        $this->loadStock();
-    }
-
-    public function setStockSort(string $column): void
-    {
-        if ($this->stockSort === $column) {
-            $this->stockDir = $this->stockDir === 'asc' ? 'desc' : 'asc';
-        } else {
-            $this->stockSort = $column;
-            $this->stockDir = 'asc';
-        }
-
-        if (in_array($column, self::SERVER_SORTABLE_COLUMNS, true)) {
-            $this->resetApiError();
-            $this->stockPage = 1;
-            $this->loadStock();
-        } else {
-            // avg_sales: no server-side sort (see loadStock()) — reorder the
-            // already-loaded page client-side instead of refetching.
-            $this->sortStockItemsByAvgSales();
-        }
-    }
-
-    private function sortStockItemsByAvgSales(): void
-    {
-        $dir = $this->stockDir;
-
-        usort(
-            $this->stockItems,
-            fn (array $a, array $b) => $dir === 'asc'
-                ? (($a['average_monthly_sales'] ?? 0) <=> ($b['average_monthly_sales'] ?? 0))
-                : (($b['average_monthly_sales'] ?? 0) <=> ($a['average_monthly_sales'] ?? 0))
-        );
-    }
-
-    public function stockPagePrev(): void
-    {
-        if ($this->stockPage > 1) {
-            $this->resetApiError();
-            $previousPage = $this->stockPage;
-            $this->stockPage--;
-            $this->loadStock();
-
-            if ($this->lastApiError !== null) {
-                $this->stockPage = $previousPage;
-            }
-        }
-    }
-
-    public function stockPageNext(): void
-    {
-        if ($this->stockPage < $this->stockLastPage) {
-            $this->resetApiError();
-            $previousPage = $this->stockPage;
-            $this->stockPage++;
-            $this->loadStock();
-
-            if ($this->lastApiError !== null) {
-                $this->stockPage = $previousPage;
-            }
-        }
-    }
-
-    /**
-     * Page-range label for the stock table's footer, matching the mockup's
-     * "1–6 sur 10" (start–end of X total) format rather than "Page N / M".
-     * The start is derived from $stockPage (the locally-tracked current
-     * page, kept in sync with the request's `page` param by every action
-     * that mutates it) and $stockPerPage; the end from how many items
-     * actually came back on this page, so a partial last page (e.g. 6 items
-     * on a 20-per-page final page) reports its real range rather than an
-     * overshoot past the total.
-     */
-    public function stockRangeLabel(): string
-    {
-        $count = count($this->stockItems);
-
-        if ($this->stockTotal === 0 || $count === 0) {
-            return '0 sur '.$this->stockTotal;
-        }
-
-        $start = ($this->stockPage - 1) * $this->stockPerPage + 1;
-        $end = $start + $count - 1;
-
-        return "{$start}–{$end} sur {$this->stockTotal}";
-    }
-
-    /** Stock column color: destructive when out of stock, neutral otherwise. */
-    public function stockQuantityColorClass(array $item): string
-    {
-        return ($item['quantity'] ?? 0) === 0 ? 'text-theme-destructive' : 'text-theme-on-surface';
-    }
-
-    /**
-     * Days-left column color: destructive when out of stock or <= 7 days
-     * remain, accent (warning) when <= 21 days remain, neutral otherwise.
-     * Out-of-stock takes priority over the day count regardless of what
-     * days_until_stockout happens to hold — see stockDaysLeftText().
-     */
-    public function stockDaysLeftColorClass(array $item): string
-    {
-        $quantity = $item['quantity'] ?? 0;
-        $daysLeft = $item['days_until_stockout'] ?? null;
-
-        return match (true) {
-            $quantity === 0 || ($daysLeft !== null && $daysLeft <= 7) => 'text-theme-destructive',
-            $daysLeft !== null && $daysLeft <= 21 => 'text-theme-accent',
-            default => 'text-theme-on-surface',
+        return match ($this->summary['trend'] ?? 'stable') {
+            'up' => ['label' => 'En hausse', 'tone' => 'success', 'up' => true],
+            'down' => ['label' => 'En baisse', 'tone' => 'danger', 'up' => false],
+            default => ['label' => 'Stable', 'tone' => 'primary', 'up' => null],
         };
     }
 
     /**
-     * Days-left column text: "Rupture" when out of stock — more urgent and
-     * more informative than a day count for that cell, even if
-     * days_until_stockout happens to be non-null. Otherwise "{days} j" when
-     * known, "—" when not.
-     */
-    public function stockDaysLeftText(array $item): string
-    {
-        if (($item['quantity'] ?? 0) === 0) {
-            return 'Rupture';
-        }
-
-        $daysLeft = $item['days_until_stockout'] ?? null;
-
-        return $daysLeft !== null ? "{$daysLeft} j" : '—';
-    }
-
-    public function selectStockItem(int $id): void
-    {
-        $this->navigate('/stock/item/product/'.$id);
-    }
-
-    /**
-     * Combined, date-sorted series: the last 14 historical days plus the
-     * next 7 forecast days (kept from the retired ForecastSection — the
-     * API returns a wider 30-day historical window, sliced client-side
-     * to keep the chart readable on a phone width).
+     * The real/forecast curve: 30 days of history then the forecast, the
+     * two series sharing today's point so they join, plus a confidence band
+     * of ±(100 − confidence) % around each forecast day.
      *
-     * @return list<array{date: string, revenue: float, type: 'historical'|'forecast', confidence: int|null}>
+     * @return array{labels: list<string>, series: list<array<string, mixed>>, today: int|null, ticks: list<array{label: string, today: bool}>}
      */
-    public function chartSeries(): array
+    public function revenueChart(): array
     {
-        $historical = collect($this->historical)
-            ->sortBy('date')
-            ->slice(-14)
-            ->map(fn (array $row) => [
-                'date' => $row['date'],
-                'revenue' => (float) $row['revenue'],
-                'type' => 'historical',
-                'confidence' => null,
-            ]);
-
-        $forecast = collect($this->forecasts)
-            ->sortBy('forecast_date')
-            ->take(7)
-            ->map(fn (array $row) => [
-                'date' => $row['forecast_date'],
-                'revenue' => (float) $row['predicted_revenue'],
-                'type' => 'forecast',
-                'confidence' => (int) $row['confidence_score'],
-            ]);
-
-        return $historical->concat($forecast)->values()->all();
+        return $this->buildChart($this->historical, $this->forecasts, 30, 30);
     }
 
-    /**
-     * Chart index the crosshair opens on, so the readout shows today's point
-     * instead of an empty chart — the index whose `date` matches today, not
-     * just the last historical entry, since a quiet day can leave today
-     * absent from the API's historical rows entirely. Null (no highlight)
-     * when today isn't in the charted window.
-     */
-    public function chartFocus(): ?int
+    public function productChart(): array
     {
-        $today = Carbon::today()->format('Y-m-d');
-        $index = collect($this->chartSeries())->search(fn (array $row) => $row['date'] === $today);
-
-        return $index === false ? null : $index;
+        return $this->buildChart($this->productHistorical, $this->productForecasts, 30, 30);
     }
 
-    /**
-     * Day-and-month x-axis labels — the API's ISO dates are far too wide for
-     * a phone-width axis.
-     *
-     * @return list<string>
-     */
-    public function chartLabels(): array
+    private function buildChart(array $historical, array $forecasts, int $pastDays, int $futureDays): array
     {
-        return collect($this->chartSeries())
-            ->map(fn (array $row) => Carbon::parse($row['date'])->format('d/m'))
-            ->all();
-    }
+        $rows = collect($historical)->sortBy('date')->slice(-$pastDays)
+            ->map(fn (array $row) => ['date' => $row['date'], 'value' => (float) $row['revenue'], 'forecast' => false, 'confidence' => null])
+            ->concat(collect($forecasts)->sortBy('forecast_date')->take($futureDays)
+                ->map(fn (array $row) => ['date' => $row['forecast_date'], 'value' => (float) $row['predicted_revenue'], 'forecast' => true, 'confidence' => (int) $row['confidence_score']]))
+            ->values();
 
-    /**
-     * Confidence percentage shown in the header readout: the shop-level
-     * summary's confidence when no product is selected, otherwise the mean
-     * confidence across the *charted* forecast days (chartSeries()'s
-     * take(7) window, so the header stays consistent with what the bars
-     * actually show) for the selected product. This keeps a confidence
-     * indicator visible by default as soon as a product is selected, rather
-     * than only after tapping a specific forecast bar. Returns null (hide
-     * the readout) only when a product is selected but has no forecast data
-     * yet, to avoid showing a misleading "Confiance : 0%".
-     */
-    public function headerConfidence(): ?int
-    {
-        if ($this->selectedProductId === null) {
-            return (int) ($this->summary['confidence'] ?? 0);
-        }
+        $join = $rows->search(fn (array $row) => $row['forecast']);
+        $today = $rows->search(fn (array $row) => $row['date'] === today()->toDateString());
+        $today = $today === false ? ($join === false ? null : max(0, $join - 1)) : $today;
+        $spread = fn (array $row) => $row['value'] * (1 - ($row['confidence'] ?? 100) / 100);
 
-        $scores = collect($this->chartSeries())
-            ->where('type', 'forecast')
-            ->pluck('confidence')
-            ->filter(fn ($score) => $score !== null);
-
-        return $scores->isEmpty() ? null : (int) round($scores->avg());
-    }
-
-    /**
-     * The two null-padded datasets the chart draws, mirroring the web app's
-     * Chart.js "two datasets with nulls, spanGaps: false" technique:
-     * `Réalisé` carries values up to the last historical day then nulls,
-     * `Prévu` carries nulls up to that same day (inclusive — the historical
-     * value is repeated there) then its own values. Sharing that index is
-     * what makes the two curves visually join instead of rendering as a gap.
-     *
-     * Each forecast point carries its confidence score as a tooltip note, so
-     * scrubbing the chart surfaces the per-day confidence the header can
-     * only average.
-     *
-     * @return list<array{name: string, data: list<float|null>, dashed?: bool, notes?: list<string|null>}>
-     */
-    public function chartDatasets(): array
-    {
-        $series = collect($this->chartSeries());
-        $joinIndex = $series->search(fn (array $row) => $row['type'] === 'forecast');
+        $labels = $rows->map(fn (array $row) => Carbon::parse($row['date'])->format('d/m'))->all();
+        $last = count($labels) - 1;
+        $tickIndexes = $last < 4 ? range(0, max(0, $last)) : [0, (int) round(($today ?? $last) / 2), $today ?? (int) round($last / 2), (int) round((($today ?? 0) + $last) / 2), $last];
 
         return [
-            [
-                'name' => 'Réalisé',
-                'data' => $series->map(fn (array $row) => $row['type'] === 'historical' ? $row['revenue'] : null)->values()->all(),
-            ],
-            [
-                'name' => 'Prévu',
-                'dashed' => true,
-                'data' => $series->map(fn (array $row, int $i) => $row['type'] === 'forecast' || ($joinIndex !== false && $i === $joinIndex - 1) ? $row['revenue'] : null)->values()->all(),
-                'notes' => $series->map(fn (array $row) => $row['confidence'] === null ? null : "confiance {$row['confidence']} %")->values()->all(),
+            'labels' => $labels,
+            'today' => $today,
+            'ticks' => array_map(fn (int $i) => ['label' => $i === $today ? 'Auj.' : ($labels[$i] ?? ''), 'today' => $i === $today], array_values(array_unique($tickIndexes))),
+            'series' => [
+                ['name' => 'CA réel', 'color' => 'theme:chart', 'data' => $rows->map(fn (array $row) => $row['forecast'] ? null : $row['value'])->all()],
+                [
+                    'name' => 'CA prévu',
+                    'color' => 'theme:warning',
+                    'dashed' => true,
+                    'bandColor' => 'theme:band',
+                    'data' => $rows->map(fn (array $row, int $i) => $row['forecast'] || ($join !== false && $i === $join - 1) ? $row['value'] : null)->all(),
+                    'low' => $rows->map(fn (array $row) => $row['forecast'] ? max(0, $row['value'] - $spread($row)) : null)->all(),
+                    'high' => $rows->map(fn (array $row) => $row['forecast'] ? $row['value'] + $spread($row) : null)->all(),
+                    'notes' => $rows->map(fn (array $row) => $row['forecast'] ? "confiance {$row['confidence']} %" : null)->all(),
+                ],
             ],
         ];
+    }
+
+    /** @return list<array{month: string, day: string, name: string, when: string, color: string}> */
+    public function eventCards(): array
+    {
+        return array_map(function (array $event, int $i) {
+            $date = Carbon::parse($event['start_date']);
+            $days = (int) today()->diffInDays($date, false);
+
+            return [
+                'month' => mb_strtoupper($date->locale('fr')->isoFormat('MMM')),
+                'day' => $date->format('j'),
+                'name' => $event['name'],
+                'when' => match (true) {
+                    $days <= 0 => 'en cours',
+                    $days === 1 => 'demain',
+                    default => "dans {$days} jours",
+                },
+                'color' => self::EVENT_COLORS[$i % count(self::EVENT_COLORS)],
+            ];
+        }, $this->events, array_keys($this->events));
+    }
+
+    /**
+     * Weekday × month grid, each cell a heat level 1–5 for the selected
+     * metric — average daily CA / orders, or the cell's average basket.
+     *
+     * @return array{months: list<string>, rows: list<array{day: string, cells: list<int>}>}
+     */
+    public function heatmap(): array
+    {
+        $cells = [];
+        foreach ($this->daily as $day) {
+            $date = Carbon::parse($day['date']);
+            $cell = &$cells[$date->dayOfWeekIso - 1][$date->month];
+            $cell['total'] = ($cell['total'] ?? 0) + (float) $day['total'];
+            $cell['count'] = ($cell['count'] ?? 0) + (int) $day['count'];
+            unset($cell);
+        }
+
+        $calendarDays = [];
+        for ($day = today()->subYear(); $day->lte(today()); $day = $day->addDay()) {
+            $calendarDays[$day->dayOfWeekIso - 1][$day->month] = ($calendarDays[$day->dayOfWeekIso - 1][$day->month] ?? 0) + 1;
+        }
+
+        $metric = array_keys(self::HEATMAP_METRICS)[$this->heatmapMetric];
+        $values = [];
+        foreach (range(0, 6) as $dow) {
+            foreach (range(1, 12) as $month) {
+                $cell = $cells[$dow][$month] ?? ['total' => 0, 'count' => 0];
+                $days = max(1, $calendarDays[$dow][$month] ?? 1);
+                $values[$dow][$month] = match ($metric) {
+                    'orders' => $cell['count'] / $days,
+                    'basket' => $cell['count'] > 0 ? $cell['total'] / $cell['count'] : 0,
+                    default => $cell['total'] / $days,
+                };
+            }
+        }
+
+        $max = max(1e-6, ...array_merge(...array_map('array_values', $values)));
+
+        return [
+            'months' => self::MONTHS,
+            'rows' => array_map(fn (int $dow) => [
+                'day' => self::WEEKDAYS[$dow],
+                'cells' => array_map(fn (int $month) => max(1, min(5, (int) ceil($values[$dow][$month] / $max * 5))), range(1, 12)),
+            ], range(0, 6)),
+        ];
+    }
+
+    public function heatmapHint(): string
+    {
+        return $this->heatmapMetric === 2 ? 'valeurs en commandes par jour' : 'valeurs en '.Money::symbol().' HT';
+    }
+
+    /** @return list<array{id: int, name: string, quantity: string, revenue: string}> */
+    public function productRows(): array
+    {
+        return array_map(fn (array $product) => [
+            'id' => (int) $product['product_id'],
+            'name' => (string) $product['name'],
+            'quantity' => number_format((float) $product['total_quantity'], 0, ',', ' ').' u.',
+            'revenue' => Money::format($product['total_revenue'], 0),
+        ], $this->topProducts);
     }
 
     public function render(): View

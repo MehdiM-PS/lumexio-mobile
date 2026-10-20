@@ -78,9 +78,13 @@ final class ChartDocument
             'series' => $series,
             'unit' => (string) ($this->config['unit'] ?? ''),
             'decimals' => (int) ($this->config['decimals'] ?? 0),
-            'palette' => $this->config['palette'] ?? self::defaultPalette(),
+            'palette' => isset($this->config['palette'])
+                ? array_map(self::themeRef(...), $this->config['palette'])
+                : self::defaultPalette(),
             'colors' => array_merge(self::defaultColors(), $this->config['colors'] ?? []),
             'grid' => (bool) ($this->config['grid'] ?? true),
+            'axis' => (bool) ($this->config['axis'] ?? true),
+            'centered' => (bool) ($this->config['centered'] ?? false),
             'zoom' => (bool) ($this->config['zoom'] ?? $type->supportsZoom()),
             'emptyText' => (string) ($this->config['emptyText'] ?? 'Aucune donnée'),
             'summary' => $this->summary($type, $series, $labels),
@@ -91,6 +95,18 @@ final class ChartDocument
         // one entry", and an absent focus as "nothing highlighted".
         if (array_key_exists('legend', $this->config)) {
             $config['legend'] = (bool) $this->config['legend'];
+        }
+
+        // Donut-only: the caption under the centre total, and the hole size
+        // as a fraction of the outer radius.
+        foreach (['totalLabel' => 'strval', 'centerText' => 'strval', 'innerRadius' => 'floatval'] as $key => $cast) {
+            if (isset($this->config[$key])) {
+                $config[$key] = $cast($this->config[$key]);
+            }
+        }
+
+        if (($this->config['marker'] ?? null) !== null) {
+            $config['marker'] = (int) $this->config['marker'];
         }
 
         if (($this->config['focus'] ?? null) !== null) {
@@ -115,7 +131,7 @@ final class ChartDocument
 
             foreach (['name', 'color'] as $key) {
                 if (isset($series[$key]) && $series[$key] !== '') {
-                    $normalized[$key] = (string) $series[$key];
+                    $normalized[$key] = $key === 'color' ? self::themeRef((string) $series[$key]) : (string) $series[$key];
                 }
             }
 
@@ -123,6 +139,19 @@ final class ChartDocument
                 if (isset($series[$key])) {
                     $normalized[$key] = (bool) $series[$key];
                 }
+            }
+
+            foreach (['low', 'high'] as $key) {
+                if (! empty($series[$key])) {
+                    $normalized[$key] = array_values(array_map(
+                        fn ($value) => $value === null || $value === '' ? null : (float) $value,
+                        $series[$key]
+                    ));
+                }
+            }
+
+            if (isset($series['bandColor'])) {
+                $normalized['bandColor'] = self::themeRef((string) $series['bandColor']);
             }
 
             if (! empty($series['notes'])) {
@@ -213,6 +242,17 @@ final class ChartDocument
             (string) theme('destructive', self::FALLBACK_PALETTE[3]),
             (string) theme('secondary', self::FALLBACK_PALETTE[4]),
         ]);
+    }
+
+    /**
+     * `theme:<token>` names an app theme color, resolved for the current
+     * appearance like the default palette is; anything else is a CSS color.
+     */
+    private static function themeRef(string $color): string
+    {
+        return str_starts_with($color, 'theme:') && function_exists('theme')
+            ? self::cssColor((string) theme(substr($color, 6), '#000000'))
+            : $color;
     }
 
     /**

@@ -131,13 +131,23 @@ it('takes its default palette and chrome colors from the app theme', function ()
     $config = configFromDocument(ChartDocument::make(['series' => [['data' => [1]]]])->render());
 
     expect($config['palette'][0])->toBe('#2D5D5A');
-    expect($config['palette'][1])->toBe('#EC7C0E');
-    // The `outline` token carries alpha, and theme() returns it in the
-    // native wire order (#AARRGGBB). A browser reads that as #RRGGBBAA — a
-    // near-transparent red instead of a faint grey gridline — so the
-    // document has to flip it back to CSS order.
-    expect(theme('outline'))->toBe('#14111111');
-    expect($config['colors']['grid'])->toBe('#11111114');
+    expect($config['palette'][1])->toBe('#D97706');
+    expect($config['colors']['grid'])->toBe('#E5E3DE');
+});
+
+it('resolves theme:<token> colors and flips alpha tokens back to CSS order', function () {
+    // theme() returns alpha-bearing tokens in the native wire order
+    // (#AARRGGBB). A browser reads that as #RRGGBBAA, so a `theme:` reference
+    // has to come out flipped back to CSS order.
+    expect(theme('card-line'))->toBe('#B3E5E3DE');
+
+    $config = configFromDocument(ChartDocument::make([
+        'series' => [['data' => [1], 'color' => 'theme:card-line']],
+        'palette' => ['theme:primary'],
+    ])->render());
+
+    expect($config['series'][0]['color'])->toBe('#E5E3DEB3')
+        ->and($config['palette'][0])->toBe('#2D5D5A');
 });
 
 it('leaves a caller-supplied alpha color in the CSS order it was authored in', function () {

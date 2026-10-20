@@ -123,6 +123,12 @@ it('throws ServerErrorApiException on a 204 No Content response', function () {
     app(LumexioApi::class)->get('/dashboard/metrics');
 })->throws(ServerErrorApiException::class, 'Une erreur est survenue. Réessaie plus tard.');
 
+it('treats a 204 No Content answer to a mutation as success', function () {
+    Http::fake(['*' => Http::response(null, 204)]);
+
+    expect(app(LumexioApi::class)->post('/shops/shop-1/goals/1/archive'))->toBe([]);
+});
+
 it('falls back to the default message when the error response has a non-string message field', function () {
     Http::fake(['*' => Http::response(['message' => ['nested' => 'array']], 500)]);
 
