@@ -4,7 +4,7 @@
 @php
     $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-4';
     $label = 'text-sm text-theme-ink-muted';
-    $field = 'w-full h-[48] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+    $field = 'w-full py-[14] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
     $recurring = $kind === 'recurring';
 @endphp
 {{-- Always a fresh native_root_stack when pushed from the tabs, hence the
@@ -141,7 +141,7 @@ explicit `back` (see supplier-form.blade.php). --}}
         <column class="{{ $card }}">
             <text font="medium" class="{{ $label }}">Visibilité</text>
             <row class="w-full mt-2 gap-2">
-                @foreach (['shared' => ['Partagé avec l’équipe', Ios::Person2, AndroidOutlined::Group], 'personal' => ['Personnel', Ios::Person, AndroidOutlined::Person]] as $key => [$visibilityLabel, $ios, $android])
+                @foreach (['shared' => ['Partagé avec l’équipe', Ios::Person2, AndroidOutlined::Group], 'personal' => ['Personnel', Ios::PersonCropCircle, AndroidOutlined::Person]] as $key => [$visibilityLabel, $ios, $android])
                     @php $isSelected = $key === $visibility; @endphp
                     <pressable ref="goal-form-visibility-{{ $key }}" class="flex-1 p-3 rounded-xl {{ $isSelected ? 'border-theme-primary bg-theme-primary-soft' : 'border-theme-outline bg-theme-surface' }} border-[1.5]" @press="selectVisibility('{{ $key }}')" a11y-label="{{ $visibilityLabel }}">
                         <native:icon :ios="$ios" :android="$android" :size="18" class="text-theme-primary-fg" />

@@ -27,6 +27,39 @@ trait HandlesApiErrors
     {
         try {
             return $call();
+        } catch (\Throwable $e) {
+            $this->handleApiException($e);
+        }
+
+        return null;
+    }
+
+    /**
+     * Several GETs sent concurrently (see LumexioApi::getMany()). Each key
+     * gets its response, or null when that request failed — the failure is
+     * handled exactly as callApi() would have.
+     *
+     * @param  array<string, array{0: string, 1?: array<string, mixed>}>  $requests
+     * @return array<string, array<mixed>|null>
+     */
+    protected function callApiMany(array $requests): array
+    {
+        return array_map(function (array|\Throwable $result) {
+            if ($result instanceof \Throwable) {
+                $this->handleApiException($result);
+
+                return null;
+            }
+
+            return $result;
+        }, app(LumexioApi::class)->getMany($requests));
+    }
+
+    /** Report a failed API call on the screen (or send to login); always null. */
+    protected function handleApiException(\Throwable $e): null
+    {
+        try {
+            throw $e;
         } catch (UnauthenticatedApiException) {
             $this->replace('/login');
         } catch (ValidationApiException $e) {

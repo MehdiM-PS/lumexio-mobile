@@ -118,9 +118,41 @@ class GoalForm extends NativeComponent
 
         if ($suggestion) {
             $this->suggestedTarget = (float) $suggestion['realistic'];
-            $this->suggestionExplanation = $suggestion['explanation'] ?? null;
+            $this->suggestionExplanation = $this->explanationText($suggestion['explanation'] ?? null);
             $this->target = $this->formatInput($this->suggestedTarget);
         }
+    }
+
+    /**
+     * The API sends the "why" as structured figures; older payloads sent a
+     * ready-made sentence, which is kept as-is.
+     *
+     * @param  string|array{recent_level?: float, seasonal_effect_pct?: float|null, track_record?: array{hits: int, tested: int}, median_error_pct?: float}|null  $explanation
+     */
+    private function explanationText(string|array|null $explanation): ?string
+    {
+        if (! is_array($explanation)) {
+            return $explanation ?: null;
+        }
+
+        $unit = $this->unit() === '' ? '' : ' '.$this->unit();
+        $parts = [];
+
+        if (isset($explanation['recent_level'])) {
+            $parts[] = 'niveau récent '.number_format((float) $explanation['recent_level'], 0, ',', ' ').$unit;
+        }
+        if (isset($explanation['seasonal_effect_pct'])) {
+            $effect = (float) $explanation['seasonal_effect_pct'];
+            $parts[] = 'effet saisonnier '.($effect >= 0 ? '+' : '−').number_format(abs($effect), 0, ',', ' ').' %';
+        }
+        if (($explanation['track_record']['tested'] ?? 0) > 0) {
+            $parts[] = "atteint {$explanation['track_record']['hits']} fois sur {$explanation['track_record']['tested']} par le passé";
+        }
+        if (isset($explanation['median_error_pct'])) {
+            $parts[] = 'écart médian '.number_format((float) $explanation['median_error_pct'], 1, ',', ' ').' %';
+        }
+
+        return $parts === [] ? null : implode(' · ', $parts).'.';
     }
 
     private function formatInput(float $value): string

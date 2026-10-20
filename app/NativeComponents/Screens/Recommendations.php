@@ -22,6 +22,9 @@ class Recommendations extends NativeComponent
 
     public const VIEWS = ['Ouvertes', 'Effectuées', 'Rejetées'];
 
+    /** French chip labels for types whose API `type_label` is still a raw slug. */
+    private const TYPE_LABELS = ['stock_revenue_risk' => 'Réassort', 'restock' => 'Réassort'];
+
     public const PRIORITIES = [
         'all' => ['label' => 'Toutes priorités', 'dot' => 'line-strong'],
         'high' => ['label' => 'Urgent', 'dot' => 'destructive', 'soft' => 'danger-soft', 'fg' => 'danger-fg'],
@@ -101,6 +104,22 @@ class Recommendations extends NativeComponent
         ];
     }
 
+    /**
+     * The API's `type_label` is sometimes the slug itself ("Stock_revenue_risk");
+     * fall back to a known French label, then to the group label.
+     */
+    private function typeLabel(array $recommendation): string
+    {
+        $type = (string) ($recommendation['type'] ?? '');
+        $label = (string) ($recommendation['type_label'] ?? '');
+
+        if ($label !== '' && ! str_contains($label, '_') && strcasecmp(str_replace(' ', '_', $label), $type) !== 0) {
+            return $label;
+        }
+
+        return self::TYPE_LABELS[$type] ?? $recommendation['group_label'] ?? $label;
+    }
+
     /** @return list<array<string, mixed>> */
     public function openCards(): array
     {
@@ -109,7 +128,7 @@ class Recommendations extends NativeComponent
             ->map(fn (array $recommendation) => [
                 'id' => $recommendation['id'],
                 'priority' => self::PRIORITIES[$recommendation['priority']] ?? self::PRIORITIES['low'],
-                'type' => $recommendation['type_label'] ?? $recommendation['type'],
+                'type' => $this->typeLabel($recommendation),
                 'new' => ($recommendation['freshness_label'] ?? null) === 'Nouveau',
                 'title' => $recommendation['title'],
                 'reference' => $recommendation['ref'] ?? null,

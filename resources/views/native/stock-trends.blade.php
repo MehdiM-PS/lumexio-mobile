@@ -2,7 +2,7 @@
     $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
     $chart = $depletion['aggregate_chart'] ?? ['labels' => [], 'quantity' => [], 'sold' => []];
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 

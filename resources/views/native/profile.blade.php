@@ -3,7 +3,7 @@
 @php
     $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-4';
     $label = 'text-sm text-theme-ink-muted';
-    $field = 'w-full h-[48] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+    $field = 'w-full py-[14] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
 @endphp
 {{-- Pushed from the account sheet into a fresh native_root_stack, hence
 the explicit `back` (see supplier-form.blade.php). --}}
@@ -19,10 +19,10 @@ the explicit `back` (see supplier-form.blade.php). --}}
 
         <row class="w-full items-center gap-[14]">
             <column class="relative h-[66] w-[66]">
-                <column class="absolute left-[0] top-[0] h-[64] w-[64] items-center justify-center rounded-full bg-theme-primary-tint">
+                <column class="absolute left-0 top-0 h-[64] w-[64] items-center justify-center rounded-full bg-theme-primary-tint">
                     <text ref="profile-initials" font="bold" class="text-2xl text-theme-primary-fg">{{ $this->accountInitialsFor($nameInput) }}</text>
                 </column>
-                <column class="absolute right-[0] bottom-[0] h-[22] w-[22] items-center justify-center rounded-full bg-theme-primary border-theme-background border-[3]">
+                <column class="absolute right-0 bottom-0 h-[22] w-[22] items-center justify-center rounded-full bg-theme-primary border-theme-background border-[3]">
                     <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="10" class="text-white" />
                 </column>
             </column>
@@ -79,7 +79,7 @@ the explicit `back` (see supplier-form.blade.php). --}}
         <pressable ref="profile-security" class="w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm px-4 py-[14]" @press="goSecurity">
             <row class="w-full items-center gap-3">
                 <column class="h-[34] w-[34] items-center justify-center rounded-[10] bg-theme-surface-variant">
-                    <native:icon :ios="Ios::Lock" :android="AndroidOutlined::Lock" :size="18" class="text-theme-ink-muted" />
+                    <native:icon :ios="Ios::LockCircle" :android="AndroidOutlined::Lock" :size="18" class="text-theme-ink-muted" />
                 </column>
                 <column class="flex-1 gap-0">
                     <text font="semibold" class="text-[15] text-theme-on-surface">Mot de passe</text>

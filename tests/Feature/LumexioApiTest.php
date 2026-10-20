@@ -226,3 +226,38 @@ it('busts the GET cache via LumexioApi::bustCache()', function () {
 
     Http::assertSentCount(2);
 });
+
+it('sends a batch of GETs together and isolates a failing one', function () {
+    Http::fake([
+        '*/alpha*' => Http::response(['a' => 1]),
+        '*/beta*' => Http::response(['message' => 'boom'], 500),
+    ]);
+
+    $results = app(LumexioApi::class)->getMany(['a' => ['/alpha'], 'b' => ['/beta']]);
+
+    expect($results['a'])->toBe(['a' => 1])
+        ->and($results['b'])->toBeInstanceOf(ServerErrorApiException::class);
+    Http::assertSentCount(2);
+});
+
+it('serves expired data instantly inside staleWhileRevalidate, then refetches in fresh()', function () {
+    config(['lumexio.cache_ttl' => 15]);
+    Http::fakeSequence('*/stats*')->push(['n' => 1])->push(['n' => 2]);
+    $api = app(LumexioApi::class);
+
+    expect($api->get('/stats'))->toBe(['n' => 1]);
+    $this->travel(20)->seconds();
+
+    $stale = null;
+    $servedStale = $api->staleWhileRevalidate(function () use ($api, &$stale) {
+        $stale = $api->get('/stats');
+    });
+    expect($servedStale)->toBeTrue()->and($stale)->toBe(['n' => 1]);
+    Http::assertSentCount(1);
+
+    $fresh = null;
+    $api->fresh(function () use ($api, &$fresh) {
+        $fresh = $api->get('/stats');
+    });
+    expect($fresh)->toBe(['n' => 2]);
+});

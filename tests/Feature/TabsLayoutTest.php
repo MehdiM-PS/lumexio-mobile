@@ -3,6 +3,9 @@
 use App\Models\LocalState;
 use App\NativeComponents\Layouts\TabsLayout;
 use App\NativeComponents\Screens\Dashboard;
+use App\NativeComponents\Screens\Orders;
+use App\NativeComponents\Screens\Sales;
+use App\NativeComponents\Screens\SupplierOrders;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Edge\CallbackRegistry;
 use Native\Mobile\Platform;
@@ -66,7 +69,7 @@ it('resolves platform icons for every tab', function () {
         $icons = collect((new TabsLayout)->tabBar($screen->instance())->tabElements())
             ->map(fn ($item) => $item->getResolvedProps($registry)['icon'] ?? null)
             ->all();
-        expect($icons)->toBe(['house', 'chart.bar', 'shippingbox', 'chart.line.uptrend.xyaxis', 'checkmark.circle']);
+        expect($icons)->toBe(['gauge.with.dots.needle.33percent', 'chart.bar.xaxis', 'square.3.layers.3d', 'chart.line.uptrend.xyaxis', 'sparkles']);
 
         Platform::set('android');
         $icons = collect((new TabsLayout)->tabBar($screen->instance())->tabElements())
@@ -119,3 +122,14 @@ it('shows no badge on the Actions tab without open recommendations', function ()
 
     expect($props['badge'] ?? null)->toBeNull();
 });
+
+it('roots the owning tab at the shown section so iOS draws it', function (string $screen, int $tab, string $url) {
+    $items = (new TabsLayout)->tabBar(new $screen)->tabElements();
+
+    expect($items[$tab]->getUrl())->toBe($url)
+        ->and($items[$tab === 1 ? 2 : 1]->getUrl())->toBe($tab === 1 ? '/stock' : '/sales');
+})->with([
+    'Ventes › Commandes' => [Orders::class, 1, '/sales/orders'],
+    'Stock › Commandes fournisseurs' => [SupplierOrders::class, 2, '/stock/supplier-orders'],
+    'Ventes root' => [Sales::class, 1, '/sales'],
+]);

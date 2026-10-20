@@ -7,21 +7,25 @@ use App\Icons\Ios;
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Services\LumexioApi;
 use App\Services\PushNotificationService;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Attributes\On;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Events\PushNotification\TokenGenerated;
 use Native\Mobile\Facades\PushNotifications;
 
+#[Lazy]
 class Dashboard extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     /**
      * Hour of day (matches the web dashboard's `DashboardPage::DAY_SWITCH_HOUR`
@@ -72,7 +76,7 @@ class Dashboard extends NativeComponent
     {
         $this->dayScope = now()->hour < self::DAY_SWITCH_HOUR ? 0 : 1;
 
-        $this->load();
+        $this->loadFromCache();
 
         PushNotifications::enroll();
 
@@ -121,30 +125,37 @@ class Dashboard extends NativeComponent
         $this->load();
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->loading = true;
         $this->resetApiError();
-        $this->loadCurrentUser();
 
-        $api = app(LumexioApi::class);
         $day = ['day' => $this->dayScopeValue()];
         $shopId = LocalState::current()->shop_id;
 
-        $metrics = $this->callApi(fn () => $api->get('/dashboard/metrics', $day));
-        $widgets = $this->callApi(fn () => $api->get('/dashboard/widgets', $day));
-        $insights = $this->callApi(fn () => $api->get('/dashboard/insights', $day));
-        $topProducts = $this->callApi(fn () => $api->get('/dashboard/top-products', $day));
-        $status = $this->callApi(fn () => $api->get('/dashboard/status'));
-        $charts = $this->callApi(fn () => $api->get('/dashboard/charts', [
-            'start_date' => now()->subDays(29)->toDateString(),
-            'end_date' => now()->toDateString(),
-        ]));
-        $goals = filled($shopId) ? $this->callApi(fn () => $api->get("/shops/{$shopId}/goals")) : null;
-        $stockDepletion = $this->callApi(fn () => $api->get('/stock-depletion'));
-        $restock = $this->callApi(fn () => $api->get('/restock', ['urgency' => 'week']));
-        $alertStats = $this->callApi(fn () => $api->get('/alerts/stats'));
-        $shops = $this->callApi(fn () => $api->get('/shops'));
+        $r = $this->callApiMany([
+            'me' => ['/auth/me'],
+            'metrics' => ['/dashboard/metrics', $day],
+            'widgets' => ['/dashboard/widgets', $day],
+            'insights' => ['/dashboard/insights', $day],
+            'topProducts' => ['/dashboard/top-products', $day],
+            'status' => ['/dashboard/status'],
+            'charts' => ['/dashboard/charts', [
+                'start_date' => now()->subDays(29)->toDateString(),
+                'end_date' => now()->toDateString(),
+            ]],
+            'stockDepletion' => ['/stock-depletion'],
+            'restock' => ['/restock', ['urgency' => 'week']],
+            'alertStats' => ['/alerts/stats'],
+            'shops' => ['/shops'],
+            'orders' => ['/orders', $this->hourlyOrdersQuery(1)],
+        ] + (filled($shopId) ? ['goals' => ["/shops/{$shopId}/goals"]] : []));
+        ['metrics' => $metrics, 'widgets' => $widgets, 'insights' => $insights, 'topProducts' => $topProducts,
+            'status' => $status, 'charts' => $charts, 'stockDepletion' => $stockDepletion, 'restock' => $restock,
+            'alertStats' => $alertStats, 'shops' => $shops] = $r;
+        $goals = $r['goals'] ?? null;
+
+        $this->currentUser = $r['me']['user'] ?? $this->currentUser;
 
         $this->metrics = $metrics['metrics'] ?? [];
         $this->widgets = $widgets['widgets'] ?? null;
@@ -159,7 +170,7 @@ class Dashboard extends NativeComponent
             ->all();
         $this->stockStats = $stockDepletion['stats'] ?? [];
         $this->threatenedRevenue = $this->estimateThreatenedRevenue($restock['suggestions'] ?? []);
-        $this->hourlyRevenue = $this->loadHourlyRevenue();
+        $this->hourlyRevenue = $this->loadHourlyRevenue($r['orders']);
 
         $currentShop = filled($shopId)
             ? collect($shops['shops'] ?? [])->firstWhere('id', $shopId)
@@ -183,32 +194,32 @@ class Dashboard extends NativeComponent
      *
      * @return list<float>
      */
-    private function loadHourlyRevenue(): array
+    private function loadHourlyRevenue(?array $firstPage): array
     {
         $hours = array_fill(0, 24, 0.0);
-        $date = ($this->dayScope === 1 ? today() : today()->subDay())->toDateString();
 
         // ponytail: capped at 3 pages (300 orders) per day; a server-side hourly endpoint if a shop outgrows it.
-        for ($page = 1; $page <= 3; $page++) {
-            $response = $this->callApi(fn () => app(LumexioApi::class)->get('/orders', [
-                'start_date' => $date,
-                'end_date' => $date,
-                'per_page' => 100,
-                'page' => $page,
-            ]));
-
+        for ($page = 1, $response = $firstPage; $response !== null && $page <= 3; $page++) {
             foreach ($response['orders'] ?? [] as $order) {
                 if (($order['valid'] ?? true) && filled($order['order_date'] ?? null)) {
                     $hours[Carbon::parse($order['order_date'])->setTimezone(config('app.timezone'))->hour] += (float) ($order['total_paid_tax_excl'] ?? 0);
                 }
             }
 
-            if ($page >= ($response['pagination']['last_page'] ?? 1)) {
-                break;
-            }
+            $response = $page < ($response['pagination']['last_page'] ?? 1)
+                ? $this->callApi(fn () => app(LumexioApi::class)->get('/orders', $this->hourlyOrdersQuery($page + 1)))
+                : null;
         }
 
         return $hours;
+    }
+
+    /** @return array<string, mixed> */
+    private function hourlyOrdersQuery(int $page): array
+    {
+        $date = ($this->dayScope === 1 ? today() : today()->subDay())->toDateString();
+
+        return ['start_date' => $date, 'end_date' => $date, 'per_page' => 100, 'page' => $page];
     }
 
     /**
@@ -290,7 +301,7 @@ class Dashboard extends NativeComponent
                 'value' => Money::format($this->widgets['avg_cart'] ?? 0),
                 'hint' => $avgChange === null ? $this->dayWord() : $this->signedPercent($avgChange).' vs '.$this->comparisonDayLabel(),
                 'tone' => $avgChange === null ? null : ($avgChange >= 0 ? 'success' : 'danger'),
-                'ios' => Ios::Cart, 'android' => AndroidOutlined::ShoppingCart,
+                'ios' => Ios::CartCircle, 'android' => AndroidOutlined::ShoppingCart,
             ],
             [
                 'label' => 'Nvx clients',

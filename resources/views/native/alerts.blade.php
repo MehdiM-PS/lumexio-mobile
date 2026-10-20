@@ -4,7 +4,7 @@
 @php
     $typeIcons = [
         'stock_low' => [Ios::Shippingbox, AndroidOutlined::Inventory2],
-        'order_stuck' => [Ios::Clock, AndroidOutlined::Schedule],
+        'order_stuck' => [Ios::ClockCircle, AndroidOutlined::Schedule],
         'sales_drop' => [Ios::ArrowDownRight, AndroidOutlined::TrendingDown],
         'negative_margin' => [Ios::EurosignCircle, AndroidOutlined::EuroSymbol],
         'seo_position_drop' => [Ios::Magnifyingglass, AndroidOutlined::Search],
@@ -18,7 +18,7 @@
 explicit `back` (see supplier-form.blade.php). --}}
 <top-bar title="Alertes" subtitle="{{ $stats['unread'] ?? 0 }} non lues" back />
 
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-3 pb-10 gap-4">
         <column class="w-full">
             <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Alertes</text>
@@ -86,7 +86,7 @@ explicit `back` (see supplier-form.blade.php). --}}
 
         <column class="w-full gap-[10]">
             @forelse ($rows as $alert)
-                @php [$ios, $android] = $typeIcons[$alert['type']] ?? [Ios::Bell, AndroidOutlined::Notifications]; @endphp
+                @php [$ios, $android] = $typeIcons[$alert['type']] ?? [Ios::BellCircle, AndroidOutlined::Notifications]; @endphp
                 <row ref="alert-{{ $alert['id'] }}" class="w-full gap-3 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                     <column ref="alert-{{ $alert['id'] }}-dot" class="h-[36] w-[36] items-center justify-center rounded-[11] bg-theme-{{ $alert['tone']['soft'] }}">
                         <native:icon :ios="$ios" :android="$android" :size="18" class="text-theme-{{ $alert['tone']['fg'] }}" />
@@ -95,8 +95,8 @@ explicit `back` (see supplier-form.blade.php). --}}
                         <row class="w-full flex-wrap items-center gap-[6]">
                             <text font="{{ $alert['is_read'] ? 'semibold' : 'bold' }}" class="text-sm text-theme-on-surface">{{ $alert['title'] }}</text>
                             @if (! $alert['is_read'])
-                                <column class="rounded-[5] bg-theme-primary px-[6] py-[1]">
-                                    <text font="bold" class="text-[10] text-white">Non lue</text>
+                                <column class="shrink-0 rounded-[5] bg-theme-primary px-[6] py-[1]">
+                                    <text font="bold" class="text-[10] text-white" :max-lines="1">Non lue</text>
                                 </column>
                             @endif
                         </row>

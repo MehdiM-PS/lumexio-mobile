@@ -8,7 +8,7 @@
     $dayWord = $this->dayWord();
     $forecastPercent = $widgets['ca_forecast_percent'] ?? null;
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 

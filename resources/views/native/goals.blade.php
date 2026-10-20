@@ -5,7 +5,7 @@
     $cards = $this->cards();
     $openGoal = $this->openGoalDetails();
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-[96] gap-4">
         @include('native.partials.tab-header')
 
@@ -35,7 +35,7 @@
                     <row class="w-full items-start justify-between gap-[10]">
                         <column class="flex-1">
                             <row class="items-center gap-[6]">
-                                <native:icon :ios="$goal['shared'] ? Ios::Person2 : Ios::Person" :android="$goal['shared'] ? AndroidOutlined::Group : AndroidOutlined::Person" :size="13" class="text-theme-on-surface-variant" />
+                                <native:icon :ios="$goal['shared'] ? Ios::Person2 : Ios::PersonCropCircle" :android="$goal['shared'] ? AndroidOutlined::Group : AndroidOutlined::Person" :size="13" class="text-theme-on-surface-variant" />
                                 <text class="text-xs text-theme-on-surface-variant">{{ $goal['metric'] }} · {{ $goal['period'] }}</text>
                             </row>
                             <text font="bold" class="mt-[3] text-base text-theme-on-surface">{{ $goal['title'] }}</text>

@@ -1,6 +1,6 @@
 @use('App\Icons\Ios')
 @use('App\Icons\AndroidOutlined')
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full safe-area px-6 pt-[24] pb-8 gap-2">
         <text font="semibold" class="text-xs uppercase tracking-widest text-theme-primary">Bienvenue{{ $firstName ? ' '.$firstName : '' }}</text>
         <column class="w-full">

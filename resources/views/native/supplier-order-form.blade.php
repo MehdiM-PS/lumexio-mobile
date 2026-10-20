@@ -3,7 +3,7 @@
 @php
     $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
     $label = 'text-sm text-theme-ink-muted';
-    $field = 'w-full h-[48] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+    $field = 'w-full py-[14] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
     $totals = $this->totals();
 @endphp
 {{-- Pushed into a fresh native_root_stack, hence the explicit `back`
@@ -117,7 +117,7 @@
         </column>
 
         <native:bottom-sheet ref="so-form-supplier-sheet" :visible="$supplierSheetOpen" detents="large" @dismiss="closeSupplierSheet">
-            <column class="w-full px-5 pt-[10] pb-[34]">
+            <column class="w-full px-5 pt-[28] pb-[34]">
                 <text font="bold" class="text-xl text-theme-on-surface">Nouveau fournisseur</text>
                 <column class="w-full mt-4 gap-3">
                     <column class="w-full gap-[6]">

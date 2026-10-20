@@ -28,7 +28,7 @@
 
 @php
     $label = 'text-sm text-theme-ink-muted';
-    $field = 'w-full h-[48] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+    $field = 'w-full py-[14] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
 @endphp
 <scroll-view fill>
     <column class="w-full px-5 pt-3 pb-6 gap-4">

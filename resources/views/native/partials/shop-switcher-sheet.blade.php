@@ -7,7 +7,7 @@
     $activeShopId = \App\Models\LocalState::current()->shop_id;
 @endphp
 <native:bottom-sheet ref="shop-switcher-sheet" :visible="$shopSheetOpen" detents="medium,large" @dismiss="closeShopSwitcher">
-    <column class="w-full h-full px-5 pt-[10] pb-[36]">
+    <column class="w-full h-full px-5 pt-[28] pb-[36]">
         <row class="w-full items-end justify-between">
             <text font="serif" class="text-[28] leading-[1.1] text-theme-on-surface">Vos boutiques</text>
             <text class="text-xs text-theme-on-surface-variant">{{ count($switcherShops) }} {{ count($switcherShops) > 1 ? 'connectées' : 'connectée' }}</text>

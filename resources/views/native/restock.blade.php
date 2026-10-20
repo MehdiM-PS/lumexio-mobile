@@ -5,7 +5,7 @@
     $cart = $this->cart();
     $tile = 'flex-1 rounded-[14] bg-theme-surface border border-theme-card-line shadow-sm p-3';
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
@@ -89,12 +89,11 @@
                             </row>
                             <text class="mt-[2] text-xs text-theme-on-surface-variant">{{ $row['meta'] }}</text>
                             <row class="w-full mt-2 items-center gap-2">
-                                <column class="rounded-md bg-theme-primary-soft px-2 py-[3]">
-                                    <text font="bold" class="text-xs text-theme-primary-fg">{{ $row['quantity'] }} à commander</text>
+                                <column class="shrink-0 rounded-md bg-theme-primary-soft px-2 py-[3]">
+                                    <text font="bold" class="text-xs text-theme-primary-fg" :max-lines="1">{{ $row['quantity'] }} à commander</text>
                                 </column>
-                                <text class="text-xs text-theme-ink-muted">{{ $row['cost'] }} HT</text>
-                                <spacer />
-                                <text class="text-xs text-theme-on-surface-variant">{{ $row['when'] }}</text>
+                                <text class="shrink-0 text-xs text-theme-ink-muted" :max-lines="1">{{ $row['cost'] }} HT</text>
+                                <text class="flex-1 text-right text-xs text-theme-on-surface-variant">{{ $row['when'] }}</text>
                             </row>
                         </pressable>
                     </row>
@@ -123,10 +122,10 @@
         <column class="w-full px-4 pb-2">
             <row ref="restock-cart" class="w-full items-center gap-3 rounded-[20] bg-theme-on-surface py-3 pl-4 pr-3 shadow-lg">
                 <column class="relative h-[44] w-[44]">
-                    <column class="absolute left-[0] bottom-[0] h-[40] w-[40] items-center justify-center rounded-xl bg-theme-background/12">
-                        <native:icon :ios="Ios::Cart" :android="AndroidOutlined::ShoppingCart" :size="20" class="text-theme-background" />
+                    <column class="absolute left-0 bottom-0 h-[40] w-[40] items-center justify-center rounded-xl bg-theme-background/12">
+                        <native:icon :ios="Ios::CartCircle" :android="AndroidOutlined::ShoppingCart" :size="20" class="text-theme-background" />
                     </column>
-                    <column class="absolute top-[0] right-[0] h-[20] px-[5] items-center justify-center rounded-full bg-theme-primary">
+                    <column class="absolute top-0 right-0 h-[20] px-[5] items-center justify-center rounded-full bg-theme-primary">
                         <text font="bold" class="text-[11] text-white">{{ $cart['count'] }}</text>
                     </column>
                 </column>

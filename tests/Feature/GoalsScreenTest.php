@@ -149,3 +149,17 @@ it('is fully accessible', function () {
     Native::test(Goals::class)->assertAccessible();
     Native::test(GoalForm::class)->assertAccessible();
 });
+
+it('turns the structured suggestion explanation into a sentence', function () {
+    Http::fake([
+        '*/goal-suggestions*' => Http::response(['suggestion' => ['period_start' => '2026-10-01', 'realistic' => 720, 'ambitious' => 800, 'explanation' => [
+            'recent_level' => 657.0, 'seasonal_effect_pct' => -4.2, 'track_record' => ['hits' => 9, 'tested' => 12], 'median_error_pct' => 6.35,
+        ]]], 200),
+        '*' => Http::response([], 200),
+    ]);
+
+    $screen = Native::visit('/sales/goals/create');
+
+    expect($screen->get('suggestionExplanation'))
+        ->toBe('niveau récent 657 € · effet saisonnier −4 % · atteint 9 fois sur 12 par le passé · écart médian 6,4 %.');
+});

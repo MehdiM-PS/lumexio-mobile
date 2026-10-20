@@ -8,7 +8,7 @@
     $trendDelta = $this->churnTrendDelta();
     $trendValues = $churn['trend']['values'] ?? [];
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
@@ -36,7 +36,7 @@
 
         @if ($locked)
             <row ref="customers-locked" class="w-full items-center gap-3 rounded-2xl bg-theme-primary-soft p-4">
-                <native:icon :ios="Ios::Lock" :android="AndroidOutlined::Lock" :size="18" class="text-theme-primary-fg" />
+                <native:icon :ios="Ios::LockCircle" :android="AndroidOutlined::Lock" :size="18" class="text-theme-primary-fg" />
                 <text font="medium" class="flex-1 text-[13] leading-[19px] text-theme-primary-fg">La segmentation RFM et la prédiction d’attrition sont incluses dans le plan Pro.</text>
             </row>
         @endif

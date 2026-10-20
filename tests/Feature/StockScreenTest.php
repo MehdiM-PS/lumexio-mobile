@@ -178,3 +178,30 @@ it('is fully accessible', function () {
     Native::test(SupplierOrders::class)->assertAccessible();
     Native::test(SupplierOrderForm::class)->assertAccessible();
 });
+
+it('switches to a sibling Stock section from its chip', function () {
+    fakeStockScreenEndpoints();
+
+    Native::visit('/stock')
+        ->press('stock-section-supplier-orders')
+        ->assertReplacedWith('/stock/supplier-orders');
+});
+
+it('paints expired cached data without waiting, then revalidates on the next poll', function () {
+    fakeStockScreenEndpoints([stockPrediction(['id' => 1, 'name' => 'Bougie Figuier'])]);
+    Native::test(Stock::class);
+    $this->travel(5)->minutes();
+    $sentBefore = count(Http::recorded());
+
+    $screen = Native::test(Stock::class);
+
+    expect($screen->instance()->items[0]['name'] ?? null)->toBe('Bougie Figuier')
+        ->and(count(Http::recorded()))->toBe($sentBefore);
+
+    $screen->call('revalidateStaleData');
+    $sentAfterRevalidation = count(Http::recorded());
+    $screen->call('revalidateStaleData');
+
+    expect($sentAfterRevalidation)->toBeGreaterThan($sentBefore)
+        ->and(count(Http::recorded()))->toBe($sentAfterRevalidation);
+});

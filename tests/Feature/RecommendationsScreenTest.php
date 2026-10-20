@@ -28,6 +28,14 @@ function fakeRecommendationsScreenEndpoints(array $open = [], array $actioned = 
     ]);
 }
 
+it('shows a French chip label when the API sends the type slug as its label', function () {
+    fakeRecommendationsScreenEndpoints([actionRecommendation(['type' => 'stock_revenue_risk', 'type_label' => 'Stock_revenue_risk'])]);
+
+    Native::visit('/recommendations')
+        ->assertSee('Réassort')
+        ->assertDontSee('Stock_revenue_risk');
+});
+
 it('is the Actions tab, listing open recommendations with their details', function () {
     fakeRecommendationsScreenEndpoints([actionRecommendation(), actionRecommendation(['id' => 2, 'priority' => 'low', 'title' => 'Préparer une promo', 'freshness_label' => 'Il y a 2 jours', 'ref' => null, 'data_fields' => []])]);
 

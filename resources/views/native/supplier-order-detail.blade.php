@@ -19,7 +19,7 @@ explicit `back` (see supplier-form.blade.php). --}}
     <native:top-bar-action id="more" :ios="Ios::Ellipsis" :android="AndroidOutlined::MoreHoriz" label="Plus d'actions" @tap="toggleMenu" />
 </top-bar>
 
-<refreshable @refresh="loadDetail">
+<refreshable fill @refresh="loadDetail">
     <column class="w-full px-5 pt-3 pb-6 gap-[14]">
         @if ($lastApiError)
             <row ref="so-detail-error" class="w-full items-center gap-2 rounded-xl bg-theme-danger-soft px-4 py-[10]">
@@ -52,7 +52,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                             @include('native.partials.bar-fill', ['percent' => $this->progressPercent(), 'class' => 'h-full rounded-full bg-theme-primary'])
                         @endif
                     </row>
-                    <row class="absolute top-[0] left-[0] right-[0] h-[28] justify-between">
+                    <row class="absolute top-0 left-0 right-0 h-[28] justify-between">
                         @foreach ($this->steps() as $step)
                             <column class="h-[28] w-[28] items-center justify-center rounded-full {{ $step['done'] ? 'bg-theme-primary border-theme-primary' : ($step['current'] ? 'bg-theme-surface border-theme-primary' : 'bg-theme-surface border-theme-line-strong') }} border-[3]" a11y-label="{{ $step['label'] }}, {{ $step['done'] ? 'étape terminée' : ($step['current'] ? 'étape en cours' : 'étape à venir') }}">
                                 @if ($step['done'])
@@ -80,7 +80,7 @@ explicit `back` (see supplier-form.blade.php). --}}
             </column>
             @if (filled($supplier['phone'] ?? null))
                 <pressable ref="so-detail-call" class="h-[40] w-[40] items-center justify-center rounded-xl border border-theme-outline" @press="callSupplier" a11y-label="Appeler le fournisseur">
-                    <native:icon :ios="Ios::Phone" :android="AndroidOutlined::Call" :size="18" class="text-theme-on-surface" />
+                    <native:icon :ios="Ios::PhoneArrowUpRight" :android="AndroidOutlined::Call" :size="18" class="text-theme-on-surface" />
                 </pressable>
             @endif
             @if (filled($supplier['email'] ?? null))
@@ -176,7 +176,7 @@ explicit `back` (see supplier-form.blade.php). --}}
         @endif
 
         <native:bottom-sheet ref="so-detail-menu" :visible="$menuOpen" detents="medium" @dismiss="toggleMenu">
-            <column class="w-full px-3 pt-[10] pb-[28]">
+            <column class="w-full px-3 pt-[28] pb-[28]">
                 @if ($orderStatus === 'brouillon')
                     <pressable ref="so-detail-menu-edit" class="w-full rounded-[10] p-[12]" @press="edit"><text font="medium" class="text-sm text-theme-on-surface">Modifier</text></pressable>
                 @endif
@@ -208,7 +208,7 @@ explicit `back` (see supplier-form.blade.php). --}}
         </native:bottom-sheet>
 
         <native:bottom-sheet ref="so-detail-receive" :visible="$receiving" detents="large" @dismiss="closeReceive">
-            <column class="w-full px-5 pt-[10] pb-8">
+            <column class="w-full px-5 pt-[28] pb-8">
                 <text font="bold" class="text-xl text-theme-on-surface">Réception de la commande</text>
                 <text class="mt-1 text-[13] text-theme-ink-muted">Saisissez les quantités effectivement reçues pour chaque article.</text>
                 @foreach ($items as $item)

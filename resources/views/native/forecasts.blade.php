@@ -13,7 +13,7 @@
     $heatmap = $this->heatmap();
     $fill = fn (string $color) => str_starts_with($color, 'theme:') ? 'bg-theme-'.substr($color, 6) : "bg-[{$color}]";
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
@@ -105,11 +105,6 @@
                     a11y-label="Chiffre d'affaires réel et prévu ; prévision à 30 jours : {{ Money::format($summary['forecast_30d'] ?? 0, 0) }}"
                     class="w-full h-[170] mt-[14]"
                 />
-                <row class="w-full mt-[6] justify-between">
-                    @foreach ($revenueChart['ticks'] as $tick)
-                        <text font="{{ $tick['today'] ? 'bold' : 'default' }}" class="text-[11] {{ $tick['today'] ? 'text-theme-on-surface' : 'text-theme-on-surface-variant' }}">{{ $tick['label'] }}</text>
-                    @endforeach
-                </row>
                 <text class="mt-[10] text-xs text-theme-on-surface-variant">Glissez sur la courbe pour lire une date.</text>
             @else
                 <text class="mt-3 text-sm text-theme-on-surface-variant">Pas encore assez d'historique pour prévoir le chiffre d'affaires.</text>

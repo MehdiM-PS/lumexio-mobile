@@ -4,7 +4,7 @@
     $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
     $kpis = $this->kpis();
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
@@ -100,11 +100,6 @@
                 a11y-label="Courbes du chiffre d'affaires et de la marge nette par jour sur la période"
                 class="w-full h-[150] mt-3"
             />
-            <row class="w-full mt-[6] justify-between">
-                @foreach ($this->revenueTicks() as $tick)
-                    <text class="text-[11] text-theme-on-surface-variant">{{ $tick }}</text>
-                @endforeach
-            </row>
         </column>
 
         <column ref="sales-basket" class="{{ $card }} p-4">
@@ -194,7 +189,7 @@
             <column ref="sales-segments" class="{{ $card }} p-4">
                 <row class="w-full items-end justify-between">
                     <text font="semibold" class="text-base text-theme-on-surface">Segmentation clients</text>
-                    <pressable class="py-[6]" @navigate.replace="'/sales/customers'">
+                    <pressable class="py-[6]" @navigate.replace.fade="'/sales/customers'">
                         <text font="semibold" class="text-[13] text-theme-primary-fg">Clients</text>
                     </pressable>
                 </row>

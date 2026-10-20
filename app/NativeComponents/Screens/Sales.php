@@ -5,11 +5,13 @@ namespace App\NativeComponents\Screens;
 use App\Exceptions\Api\ProRequiredApiException;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Services\LumexioApi;
 use App\Support\Money;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -18,10 +20,12 @@ use Native\Mobile\Edge\NativeComponent;
  * customer segmentation — everything from GET /revenue except the segment
  * counts (GET /segments/stats).
  */
+#[Lazy]
 class Sales extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     /** Mockup's period control: last 7 days, last 30 days, this month, this year. */
     public const PERIODS = ['week' => '7 j', 'days30' => '30 j', 'month' => 'Ce mois', 'year' => 'Année'];
@@ -66,8 +70,7 @@ class Sales extends NativeComponent
 
     public function mount(): void
     {
-        $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
@@ -77,26 +80,31 @@ class Sales extends NativeComponent
         $this->load();
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/revenue', $this->periodQuery()));
+        $r = app(LumexioApi::class)->getMany([
+            'me' => ['/auth/me'],
+            'revenue' => ['/revenue', $this->periodQuery()],
+            'segments' => ['/segments/stats'],
+        ]);
+        // Segments are a paid feature: a plan without them shows no card, not an error.
+        if ($r['segments'] instanceof ProRequiredApiException) {
+            $r['segments'] = ['segments' => null];
+        }
+        ['me' => $me, 'revenue' => $data, 'segments' => $segments] = array_map(
+            fn ($result) => $result instanceof \Throwable ? $this->handleApiException($result) : $result,
+            $r,
+        );
 
+        $this->currentUser = $me['user'] ?? $this->currentUser;
         $this->metrics = $data['metrics'] ?? $this->metrics;
         $this->topProducts = array_slice($data['top_products'] ?? [], 0, 5);
         $this->categoryBreakdown = $data['charts']['category_breakdown'] ?? [];
         $this->categoryChart = $data['charts']['category'] ?? ['labels' => [], 'datasets' => []];
         $this->revenueChart = $data['charts']['revenue_margin'] ?? ['labels' => [], 'revenue' => [], 'margin' => []];
         $this->basketChart = $data['charts']['avg_cart'] ?? ['labels' => [], 'avgCart' => [], 'groupBy' => 'daily'];
-
-        $segments = $this->callApi(function () {
-            try {
-                return app(LumexioApi::class)->get('/segments/stats');
-            } catch (ProRequiredApiException) {
-                return ['segments' => null];
-            }
-        });
         $this->segments = $segments === null ? [] : $segments['segments'];
     }
 
@@ -204,15 +212,6 @@ class Sales extends NativeComponent
             ['name' => 'CA', 'data' => array_map('floatval', $this->revenueChart['revenue'] ?? []), 'fill' => true, 'color' => 'theme:chart'],
             ['name' => 'Marge nette', 'data' => array_map('floatval', $this->revenueChart['margin'] ?? []), 'color' => '#3B82F6'],
         ];
-    }
-
-    /** Four evenly spaced date ticks under the CA curve. */
-    public function revenueTicks(): array
-    {
-        $labels = $this->revenueChart['labels'] ?? [];
-        $last = count($labels) - 1;
-
-        return $last < 1 ? $labels : array_map(fn (int $i) => $labels[(int) round($i * $last / 3)], range(0, 3));
     }
 
     /**

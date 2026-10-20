@@ -1,7 +1,7 @@
 @use('App\Icons\Ios')
 @use('App\Icons\AndroidOutlined')
 @php
-    $field = 'w-full h-[52] px-4 rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+    $field = 'w-full py-4 px-4 rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
 @endphp
 <column fill class="safe-area bg-theme-background justify-between px-6 pt-4 pb-9">
     <column class="w-full">
@@ -62,7 +62,7 @@
 
 
         <row class="w-full justify-center items-center gap-[6]">
-            <native:icon :ios="Ios::Lock" :android="AndroidOutlined::Lock" :size="14" class="text-theme-on-surface-variant" />
+            <native:icon :ios="Ios::LockCircle" :android="AndroidOutlined::Lock" :size="14" class="text-theme-on-surface-variant" />
             <text class="text-xs text-theme-on-surface-variant">Hébergé en France · IA européenne</text>
         </row>
     </column>

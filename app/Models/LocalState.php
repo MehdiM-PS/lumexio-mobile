@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 
@@ -25,9 +26,22 @@ class LocalState extends Model
         );
     }
 
+    /**
+     * A token encrypted under another APP_KEY (e.g. a rebuild with a new
+     * key) can never be read again, so it is treated as a logout instead
+     * of crashing every screen that touches the state.
+     */
     public static function current(): self
     {
-        return static::firstOrCreate(['id' => 1]);
+        $state = static::firstOrCreate(['id' => 1]);
+
+        try {
+            $state->token;
+        } catch (DecryptException) {
+            $state->clearToken();
+        }
+
+        return $state;
     }
 
     public function clearToken(): void

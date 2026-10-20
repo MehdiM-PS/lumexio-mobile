@@ -4,10 +4,12 @@ namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Services\LumexioApi;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -17,10 +19,12 @@ use Native\Mobile\Edge\NativeComponent;
  * comes from GET /forecasts except the seasonality, built from a year of
  * GET /orders/stats daily totals (the web app computes it server-side).
  */
+#[Lazy]
 class Forecasts extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public const HEATMAP_METRICS = ['revenue' => 'CA / jour', 'basket' => 'Panier moy.', 'orders' => 'Commandes'];
 
@@ -59,8 +63,7 @@ class Forecasts extends NativeComponent
 
     public function mount(): void
     {
-        $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
@@ -70,28 +73,51 @@ class Forecasts extends NativeComponent
         $this->load();
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $api = app(LumexioApi::class);
 
-        $data = $this->callApi(fn () => $api->get('/forecasts'));
+        $r = $this->callApiMany([
+            'me' => ['/auth/me'],
+            'forecasts' => ['/forecasts'],
+            'daily' => ['/orders/stats', [
+                'start_date' => today()->subYear()->toDateString(),
+                'end_date' => today()->toDateString(),
+            ]],
+        ] + ($this->selectedProductId !== null ? ['product' => $this->productForecastRequest()] : []));
+
+        $this->currentUser = $r['me']['user'] ?? $this->currentUser;
+        $data = $r['forecasts'];
         $this->historical = $data['historical'] ?? [];
         $this->forecasts = $data['forecasts'] ?? [];
         $this->summary = $data['summary'] ?? [];
         $this->topProducts = array_slice($data['top_product_forecasts'] ?? [], 0, 5);
         $this->events = array_slice($data['upcoming_events'] ?? [], 0, 6);
+        $this->daily = $r['daily']['stats']['daily_breakdown'] ?? [];
 
-        $this->daily = $this->callApi(fn () => $api->get('/orders/stats', [
-            'start_date' => today()->subYear()->toDateString(),
-            'end_date' => today()->toDateString(),
-        ]))['stats']['daily_breakdown'] ?? [];
+        if (array_key_exists('product', $r)) {
+            $this->setProductForecast($r['product']);
 
-        if ($this->selectedProductId === null && ($first = $this->topProducts[0] ?? null)) {
+            return;
+        }
+
+        if ($first = $this->topProducts[0] ?? null) {
             $this->selectedProductId = (int) $first['product_id'];
             $this->selectedProductName = $first['name'];
         }
         $this->loadProductForecast();
+    }
+
+    /** @return array{0: string, 1: array<string, int>} */
+    private function productForecastRequest(): array
+    {
+        return ['/forecasts', ['product_id' => $this->selectedProductId]];
+    }
+
+    private function setProductForecast(?array $data): void
+    {
+        $this->productHistorical = $data['historical'] ?? [];
+        $this->productForecasts = $data['forecasts'] ?? [];
     }
 
     private function loadProductForecast(): void
@@ -100,9 +126,7 @@ class Forecasts extends NativeComponent
             return;
         }
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/forecasts', ['product_id' => $this->selectedProductId]));
-        $this->productHistorical = $data['historical'] ?? [];
-        $this->productForecasts = $data['forecasts'] ?? [];
+        $this->setProductForecast($this->callApiMany(['product' => $this->productForecastRequest()])['product']);
     }
 
     public function updatedProductSearch(): void
@@ -156,7 +180,7 @@ class Forecasts extends NativeComponent
      * two series sharing today's point so they join, plus a confidence band
      * of ±(100 − confidence) % around each forecast day.
      *
-     * @return array{labels: list<string>, series: list<array<string, mixed>>, today: int|null, ticks: list<array{label: string, today: bool}>}
+     * @return array{labels: list<string>, series: list<array<string, mixed>>, today: int|null}
      */
     public function revenueChart(): array
     {
@@ -181,14 +205,9 @@ class Forecasts extends NativeComponent
         $today = $today === false ? ($join === false ? null : max(0, $join - 1)) : $today;
         $spread = fn (array $row) => $row['value'] * (1 - ($row['confidence'] ?? 100) / 100);
 
-        $labels = $rows->map(fn (array $row) => Carbon::parse($row['date'])->format('d/m'))->all();
-        $last = count($labels) - 1;
-        $tickIndexes = $last < 4 ? range(0, max(0, $last)) : [0, (int) round(($today ?? $last) / 2), $today ?? (int) round($last / 2), (int) round((($today ?? 0) + $last) / 2), $last];
-
         return [
-            'labels' => $labels,
+            'labels' => $rows->map(fn (array $row) => Carbon::parse($row['date'])->format('d/m'))->all(),
             'today' => $today,
-            'ticks' => array_map(fn (int $i) => ['label' => $i === $today ? 'Auj.' : ($labels[$i] ?? ''), 'today' => $i === $today], array_values(array_unique($tickIndexes))),
             'series' => [
                 ['name' => 'CA réel', 'color' => 'theme:chart', 'data' => $rows->map(fn (array $row) => $row['forecast'] ? null : $row['value'])->all()],
                 [

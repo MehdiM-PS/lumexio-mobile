@@ -4,9 +4,11 @@ namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Services\LumexioApi;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -16,10 +18,12 @@ use Native\Mobile\Edge\NativeComponent;
  * the totals from /alerts/stock-overview and /stock-depletion, back-in-stock
  * waiters from /stock-subscriptions.
  */
+#[Lazy]
 class Stock extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     /** Status cards: key → label, dot and value tones. */
     public const STATUSES = [
@@ -65,8 +69,7 @@ class Stock extends NativeComponent
 
     public function mount(): void
     {
-        $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
@@ -76,25 +79,38 @@ class Stock extends NativeComponent
         $this->load();
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $api = app(LumexioApi::class);
 
-        $this->overview = $this->callApi(fn () => $api->get('/alerts/stock-overview'))['stats'] ?? [];
-        $this->criticalCount = (int) ($this->callApi(fn () => $api->get('/stock-depletion'))['stats']['critical'] ?? 0);
-        $this->waiters = collect($this->callApi(fn () => $api->get('/stock-subscriptions'))['subscriptions'] ?? [])
+        $r = $this->callApiMany([
+            'me' => ['/auth/me'],
+            'overview' => ['/alerts/stock-overview'],
+            'depletion' => ['/stock-depletion'],
+            'subscriptions' => ['/stock-subscriptions'],
+            ...$this->itemRequests(),
+        ]);
+
+        $this->currentUser = $r['me']['user'] ?? $this->currentUser;
+        $this->overview = $r['overview']['stats'] ?? [];
+        $this->criticalCount = (int) ($r['depletion']['stats']['critical'] ?? 0);
+        $this->waiters = collect($r['subscriptions']['subscriptions'] ?? [])
             ->mapWithKeys(fn (array $subscription) => [
                 ($subscription['product_variant_id'] ? 'v'.$subscription['product_variant_id'] : (string) $subscription['product_id']) => (int) $subscription['subscriber_count'],
             ])
             ->all();
-
-        $this->loadItems();
+        $this->setItems($r['products']['products'] ?? [], $r['variants']['variants'] ?? []);
     }
 
     private function loadItems(): void
     {
-        $api = app(LumexioApi::class);
+        $r = $this->callApiMany($this->itemRequests());
+        $this->setItems($r['products']['products'] ?? [], $r['variants']['variants'] ?? []);
+    }
+
+    /** @return array{products: array{0: string, 1: array<string, mixed>}, variants: array{0: string, 1: array<string, mixed>}} */
+    private function itemRequests(): array
+    {
         $query = array_filter([
             'search' => $this->search ?: null,
             'filter' => $this->statusFilter === 'out' ? 'out' : null,
@@ -104,12 +120,14 @@ class Stock extends NativeComponent
             'per_page' => 100,
         ]);
 
-        $products = $this->callApi(fn () => $api->get('/products', $query + [
-            'sort' => 'days_left',
-            'dir' => $this->statusFilter === 'ok' ? 'desc' : 'asc',
-        ]))['products'] ?? [];
-        $variants = $this->callApi(fn () => $api->get('/products/variants', array_diff_key($query, ['include_inactive' => true])))['variants'] ?? [];
+        return [
+            'products' => ['/products', $query + ['sort' => 'days_left', 'dir' => $this->statusFilter === 'ok' ? 'desc' : 'asc']],
+            'variants' => ['/products/variants', array_diff_key($query, ['include_inactive' => true])],
+        ];
+    }
 
+    private function setItems(array $products, array $variants): void
+    {
         $withVariants = collect($variants)->pluck('product_id')->unique();
 
         $this->items = collect($products)

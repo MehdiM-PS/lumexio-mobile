@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\LumexioApi;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // One client per process: staleWhileRevalidate() / fresh() set a mode
+        // that every API call made during the load must see.
+        $this->app->singleton(LumexioApi::class);
     }
 
     /**

@@ -6,14 +6,14 @@
     $daysLeft = $this->daysLeft();
     $isProduct = ($item['type'] ?? null) === 'product';
     $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
-    $field = 'flex-1 h-[44] px-[14] rounded-[10] border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+    $field = 'flex-1 py-3 px-[14] rounded-[10] border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
     $subtitle = collect([$item['category_name'] ?? null, $item['supplier_name'] ?? null])->filter()->implode(' · ');
 @endphp
 {{-- Pushed into a fresh native_root_stack, hence the explicit `back`
 (see supplier-form.blade.php). --}}
 <top-bar title="{{ $item['name'] ?? 'Détail' }}" back />
 
-<refreshable @refresh="loadHistory">
+<refreshable fill @refresh="loadHistory">
     <column class="w-full px-5 pt-3 pb-6 gap-4">
         @if ($lastApiError)
             <row ref="item-error" class="w-full items-center gap-2 rounded-xl bg-theme-danger-soft px-4 py-[10]">
@@ -23,10 +23,10 @@
 
         <row class="w-full items-center gap-[14]">
             <column class="h-[88] w-[88] items-center justify-center gap-1 rounded-[18] border border-theme-outline bg-theme-surface-variant" a11y-label="Photo du produit">
-                <native:icon :ios="Ios::Photo" :android="AndroidOutlined::Image" :size="26" class="text-theme-on-surface-variant" />
+                <native:icon :ios="Ios::PhotoArtframe" :android="AndroidOutlined::Image" :size="26" class="text-theme-on-surface-variant" />
             </column>
             <column class="flex-1">
-                <row class="items-center gap-[6]">
+                <row class="w-full items-center gap-[6]">
                     <row ref="item-status" class="items-center gap-[5] rounded-md bg-theme-{{ $status['soft'] }} px-2 py-[2]">
                         <column class="h-[6] w-[6] rounded-full bg-theme-{{ $status['dot'] }}" />
                         <text font="semibold" class="text-xs text-theme-{{ $status['fg'] }}">{{ $status['label'] }}</text>

@@ -9,7 +9,10 @@ use App\Exceptions\Api\ServerErrorApiException;
 use App\Exceptions\Api\UnauthenticatedApiException;
 use App\Exceptions\Api\ValidationApiException;
 use App\Models\LocalState;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -18,7 +21,114 @@ class LumexioApi
 {
     private const string CACHE_PREFIX = 'lumexio_api';
 
+    /** Inside staleWhileRevalidate(): expired-but-kept responses may be served. */
+    private bool $staleAllowed = false;
+
+    /** Set when a stale response was served during staleWhileRevalidate(). */
+    private bool $servedStale = false;
+
+    /** Inside fresh(): skip cached reads (responses are still cached). */
+    private bool $networkOnly = false;
+
     public function get(string $endpoint, array $query = []): array
+    {
+        $result = $this->getMany(['only' => [$endpoint, $query]])['only'];
+
+        return is_array($result) ? $result : throw $result;
+    }
+
+    /**
+     * Several GETs at once: cached responses are answered locally and every
+     * miss is sent in ONE concurrent batch, so a screen waits for its slowest
+     * request instead of the sum of all of them.
+     *
+     * Failures don't abort the batch — each failed key holds the API
+     * exception it would have thrown, for the caller to handle per request.
+     *
+     * @param  array<string, array{0: string, 1?: array<string, mixed>}>  $requests  key => [endpoint, query]
+     * @return array<string, array<mixed>|\Throwable>
+     */
+    public function getMany(array $requests): array
+    {
+        $results = [];
+        $misses = [];
+
+        foreach ($requests as $key => $request) {
+            $endpoint = $request[0];
+            $query = $this->withShop($request[1] ?? []);
+            $entry = $this->networkOnly ? null : Cache::get($this->cacheKey($endpoint, $query));
+
+            if (is_array($entry) && isset($entry['at'], $entry['data'])) {
+                if (now()->timestamp - $entry['at'] < config('lumexio.cache_ttl')) {
+                    $results[$key] = $entry['data'];
+
+                    continue;
+                }
+                if ($this->staleAllowed) {
+                    $this->servedStale = true;
+                    $results[$key] = $entry['data'];
+
+                    continue;
+                }
+            }
+
+            $misses[$key] = [$endpoint, $query];
+        }
+
+        if ($misses === []) {
+            return $results;
+        }
+
+        $responses = count($misses) === 1
+            ? [array_key_first($misses) => $this->attempt(fn () => $this->request()->get(...reset($misses)))]
+            : Http::pool(fn (Pool $pool) => collect($misses)
+                ->map(fn (array $request, string $key) => $this->configure($pool->as($key))->get(...$request))
+                ->all());
+
+        foreach ($misses as $key => [$endpoint, $query]) {
+            try {
+                $data = $this->toResult($responses[$key] ?? null, 'get');
+                Cache::put($this->cacheKey($endpoint, $query), ['at' => now()->timestamp, 'data' => $data], config('lumexio.stale_ttl'));
+                $results[$key] = $data;
+            } catch (\Throwable $e) {
+                $results[$key] = $e;
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Run $load letting expired cached responses through, so a screen paints
+     * its last-known data instantly. Returns whether anything stale was
+     * served — the caller then revalidates with fresh().
+     */
+    public function staleWhileRevalidate(Closure $load): bool
+    {
+        [$this->staleAllowed, $this->servedStale] = [true, false];
+
+        try {
+            $load();
+
+            return $this->servedStale;
+        } finally {
+            $this->staleAllowed = false;
+        }
+    }
+
+    /** Run $load against the network, ignoring (but refilling) the cache. */
+    public function fresh(Closure $load): void
+    {
+        $this->networkOnly = true;
+
+        try {
+            $load();
+        } finally {
+            $this->networkOnly = false;
+        }
+    }
+
+    private function withShop(array $query): array
     {
         $shopId = LocalState::current()->shop_id;
 
@@ -26,11 +136,7 @@ class LumexioApi
             $query['shop_id'] = $shopId;
         }
 
-        return Cache::remember(
-            $this->cacheKey($endpoint, $query),
-            now()->addSeconds(config('lumexio.cache_ttl')),
-            fn () => $this->send('get', $endpoint, $query),
-        );
+        return $query;
     }
 
     /**
@@ -83,20 +189,40 @@ class LumexioApi
             $this->bustCache();
         }
 
+        return $this->toResult($this->attempt(fn () => $this->request()->{$method}($endpoint, $params)), $method);
+    }
+
+    private function request(): PendingRequest
+    {
+        return $this->configure(Http::createPendingRequest());
+    }
+
+    /** Shared request setup, for single calls and for each request of a pool. */
+    private function configure(PendingRequest $request): PendingRequest
+    {
         $token = LocalState::current()->token;
 
         // Server redirects non-JSON-accepting unauthenticated requests to an HTML login page instead of returning 401.
-        $request = Http::baseUrl(config('lumexio.api_url'))
+        $request = $request->baseUrl(config('lumexio.api_url'))
             ->acceptJson()
             ->timeout(config('lumexio.timeout'));
 
-        if ($token) {
-            $request = $request->withToken($token);
-        }
+        return $token ? $request->withToken($token) : $request;
+    }
 
+    private function attempt(Closure $send): Response|ConnectionException
+    {
         try {
-            $response = $request->{$method}($endpoint, $params);
-        } catch (ConnectionException) {
+            return $send();
+        } catch (ConnectionException $e) {
+            return $e;
+        }
+    }
+
+    /** Turn a response (or a pooled transport failure) into data or an API exception. */
+    private function toResult(mixed $response, string $method): array
+    {
+        if (! $response instanceof Response) {
             throw new NetworkUnavailableApiException('Connexion indisponible. Vérifie ta connexion et réessaie.');
         }
 

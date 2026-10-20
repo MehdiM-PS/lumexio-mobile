@@ -7,13 +7,13 @@
     $kpiIcons = [
         'bag' => [Ios::Bag, AndroidOutlined::ShoppingBag],
         'cancel' => [Ios::Xmark, AndroidOutlined::Close],
-        'cart' => [Ios::Cart, AndroidOutlined::ShoppingCart],
+        'cart' => [Ios::CartCircle, AndroidOutlined::ShoppingCart],
         'card' => [Ios::Creditcard, AndroidOutlined::CreditCard],
     ];
     $payments = $this->paymentBreakdown();
     $visibleOrders = $this->visibleOrders();
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
@@ -173,7 +173,7 @@
         @endif
 
         <native:bottom-sheet ref="orders-filters-sheet" :visible="$filtersOpen" detents="medium,large" @dismiss="closeFilters">
-            <column class="w-full px-5 pt-[10] pb-[32] gap-4">
+            <column class="w-full px-5 pt-[28] pb-[32] gap-4">
                 <row class="w-full items-center justify-between">
                     <text font="bold" class="text-[19] text-theme-on-surface">Filtres</text>
                     <pressable ref="orders-filters-reset" class="py-[6]" @press="resetFilters">

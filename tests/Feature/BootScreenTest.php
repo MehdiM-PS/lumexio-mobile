@@ -1,12 +1,26 @@
 <?php
 
 use App\Models\LocalState;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
 
 it('goes straight to login when no token is stored', function () {
     Native::visit('/')->assertReplacedWith('/login');
+});
+
+it('goes to login and forgets the token when it was encrypted under another key', function () {
+    LocalState::current();
+    LocalState::query()->whereKey(1)->update([
+        'token' => (new Encrypter(random_bytes(32), 'AES-256-CBC'))->encrypt('stale-token'),
+        'active_shop_name' => 'Boutique',
+    ]);
+
+    Native::visit('/')->assertReplacedWith('/login');
+
+    expect(LocalState::current()->token)->toBeNull()
+        ->and(LocalState::current()->active_shop_name)->toBeNull();
 });
 
 it('goes to login when the stored token is rejected by the API', function () {

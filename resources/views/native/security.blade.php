@@ -1,6 +1,6 @@
 @php
     $label = 'text-sm text-theme-ink-muted';
-    $field = 'w-full h-[48] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+    $field = 'w-full py-[14] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
 @endphp
 {{-- Pushed into a fresh native_root_stack, hence the explicit `back`
 (see supplier-form.blade.php). --}}

@@ -5,6 +5,7 @@ namespace App\NativeComponents\Concerns;
 use App\Models\LocalState;
 use App\Services\AuthService;
 use App\Services\LumexioApi;
+use Native\Mobile\Edge\Transition;
 
 /**
  * Shared tab-bar header behavior — the shop-switcher and account bottom
@@ -105,7 +106,7 @@ trait HasHeaderChrome
         ]);
 
         $this->closeShopSwitcher();
-        $this->replace('/dashboard');
+        $this->replace('/dashboard')->transition(Transition::Fade);
     }
 
     public function currentShopId(): ?string

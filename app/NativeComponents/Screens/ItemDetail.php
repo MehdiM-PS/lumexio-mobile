@@ -3,10 +3,12 @@
 namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Services\LumexioApi;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -14,9 +16,11 @@ use Native\Mobile\Edge\NativeComponent;
  * stock history over a chosen period, and the alert threshold / supplier
  * lead time settings (products only — the API has no variant equivalent).
  */
+#[Lazy]
 class ItemDetail extends NativeComponent
 {
     use HandlesApiErrors;
+    use LoadsFromCache;
 
     public const PERIODS = ['week' => 'Semaine', 'prev_week' => 'Sem. N-1', 'month' => 'Mois', 'prev_month' => 'Mois N-1', 'year' => 'Année', 'prev_year' => 'Année N-1'];
 
@@ -58,7 +62,7 @@ class ItemDetail extends NativeComponent
         $this->thresholdInput = (string) ($this->item['low_stock_threshold'] ?? 0);
         $this->leadTimeInput = (string) ($this->item['supplier_lead_time_days'] ?? 0);
 
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
@@ -68,40 +72,50 @@ class ItemDetail extends NativeComponent
         $this->load();
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $api = app(LumexioApi::class);
 
-        if ($this->item['type'] === 'product') {
-            $product = $this->callApi(fn () => $api->get('/products/'.$this->item['id']))['product'] ?? null;
-            if ($product) {
-                $this->item = array_merge($this->item, $product, ['type' => 'product']);
-                $this->thresholdInput = (string) ($this->item['low_stock_threshold'] ?? 0);
-                $this->leadTimeInput = (string) ($this->item['supplier_lead_time_days'] ?? 0);
-            }
+        $r = $this->callApiMany([
+            'subscriptions' => ['/stock-subscriptions'],
+            'history' => $this->historyRequest(),
+        ] + ($this->item['type'] === 'product' ? ['product' => ['/products/'.$this->item['id']]] : []));
+
+        if ($product = $r['product']['product'] ?? null) {
+            $this->item = array_merge($this->item, $product, ['type' => 'product']);
+            $this->thresholdInput = (string) ($this->item['low_stock_threshold'] ?? 0);
+            $this->leadTimeInput = (string) ($this->item['supplier_lead_time_days'] ?? 0);
         }
 
-        $this->waiters = (int) collect($this->callApi(fn () => $api->get('/stock-subscriptions'))['subscriptions'] ?? [])
+        $this->waiters = (int) collect($r['subscriptions']['subscriptions'] ?? [])
             ->filter(fn (array $subscription) => $this->item['type'] === 'variant'
                 ? $subscription['product_variant_id'] === $this->item['id']
                 : $subscription['product_id'] === $this->item['id'] && $subscription['product_variant_id'] === null)
             ->sum('subscriber_count');
 
-        $this->loadStockHistory();
+        $this->setHistory($r['history']);
     }
 
-    private function loadStockHistory(): void
+    /** @return array{0: string, 1: array<string, mixed>} */
+    private function historyRequest(): array
     {
         [$start, $end] = $this->periodRange();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/products/stock-history', [
+        return ['/products/stock-history', [
             'type' => $this->item['type'],
             'id' => $this->item['id'],
             'start_date' => $start->toDateString(),
             'end_date' => $end->toDateString(),
-        ]));
+        ]];
+    }
 
+    private function loadStockHistory(): void
+    {
+        $this->setHistory($this->callApiMany(['history' => $this->historyRequest()])['history']);
+    }
+
+    private function setHistory(?array $data): void
+    {
         $this->history = collect($data['history'] ?? [])
             ->sortBy('date')
             ->map(fn (array $row) => [

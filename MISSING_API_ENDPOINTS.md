@@ -48,6 +48,9 @@ marked **(approximated)** and should switch to a server figure when one exists.
 ## Actions
 
 - **Promo products** for recommendations.
+- **French `type_label`** on recommendations. Some types come back as the slug itself
+  ("Stock_revenue_risk"). **(approximated)**: the app maps known types and otherwise falls back
+  to `group_label`.
 
 ## Compte & abonnement
 
@@ -65,6 +68,22 @@ marked **(approximated)** and should switch to a server figure when one exists.
 ## Dashboard
 
 - **PDF export**. The button was removed.
+- **`GET /dashboard/summary`: one call for the whole Accueil screen.** Today Accueil makes 13
+  requests (sent concurrently since the performance pass, but each still costs a round trip
+  and server work):
+  - `/auth/me`;
+  - `/dashboard/metrics`, `/widgets`, `/insights`, `/top-products` (all with `day`);
+  - `/dashboard/status`, `/dashboard/charts` (30 days);
+  - `/shops/{id}/goals`, `/stock-depletion`, `/restock?urgency=week`, `/alerts/stats`, `/shops`;
+  - `/orders` for the day, up to 3 pages, only to bucket revenue by hour.
+
+  A single endpoint taking `day=today|yesterday` would return the same blocks, plus the
+  two figures the app approximates:
+  - **hourly revenue**: 24 tax-excluded totals, replacing the order pages;
+  - **revenue at risk over 7 days**, replacing the `/restock` estimate.
+
+  The app would then load Accueil in one round trip (about 0.3 s instead of the slowest of
+  13).
 
 ## Not an API: needs a native plugin
 

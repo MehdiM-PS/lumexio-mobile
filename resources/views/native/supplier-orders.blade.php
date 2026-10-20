@@ -5,7 +5,7 @@
 @php
     $tile = 'flex-1 rounded-[14] bg-theme-surface border border-theme-card-line shadow-sm p-3';
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-[96] gap-4">
         @include('native.partials.tab-header')
 

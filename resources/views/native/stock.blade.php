@@ -4,7 +4,7 @@
 @php
     $counts = $this->statusCounts();
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
@@ -110,7 +110,7 @@
                     </row>
                     <row class="w-full mt-[10] items-center justify-between">
                         <row class="items-center gap-[6]">
-                            <native:icon :ios="Ios::Clock" :android="AndroidOutlined::Schedule" :size="14" class="text-theme-{{ $row['whenTone'] }}" />
+                            <native:icon :ios="Ios::ClockCircle" :android="AndroidOutlined::Schedule" :size="14" class="text-theme-{{ $row['whenTone'] }}" />
                             <text font="semibold" class="text-xs text-theme-{{ $row['whenTone'] }}">{{ $row['when'] }}</text>
                         </row>
                         @if ($row['waiters'] > 0)
@@ -131,7 +131,7 @@
         </column>
 
         <native:bottom-sheet ref="stock-filters-sheet" :visible="$filtersOpen" detents="medium,large" @dismiss="closeFilters">
-            <column class="w-full px-5 pt-[10] pb-[32] gap-4">
+            <column class="w-full px-5 pt-[28] pb-[32] gap-4">
                 <row class="w-full items-center justify-between">
                     <text font="bold" class="text-[19] text-theme-on-surface">Filtres</text>
                     <pressable ref="stock-filters-reset" class="py-[6]" @press="resetFilters">

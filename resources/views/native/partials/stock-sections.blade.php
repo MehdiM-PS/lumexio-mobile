@@ -16,7 +16,7 @@
             <pressable
                 ref="stock-section-{{ $key }}"
                 class="h-[36] px-[14] items-center justify-center rounded-full border {{ $isActive ? 'bg-theme-on-surface border-theme-on-surface' : 'bg-theme-surface border-theme-outline' }}"
-                @navigate.replace="$section['url']"
+                @navigate.replace.fade="$section['url']"
                 a11y-label="{{ $section['label'] }}"
             >
                 <text font="semibold" class="text-[13] {{ $isActive ? 'text-theme-background' : 'text-theme-ink-muted' }}">{{ $section['label'] }}</text>

@@ -26,7 +26,7 @@
 --}}
 <top-bar title="{{ $order['reference'] ?? 'Commande' }}" back />
 
-<refreshable @refresh="loadDetail">
+<refreshable fill @refresh="loadDetail">
 <column fill class="bg-theme-background gap-3 p-4">
     @if ($lastApiError)
         <row ref="order-detail-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">

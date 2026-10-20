@@ -5,10 +5,12 @@ namespace App\NativeComponents\Screens;
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Services\LumexioApi;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -18,10 +20,12 @@ use Native\Mobile\Edge\NativeComponent;
  * aggregated here from the period's orders, which the API doesn't
  * summarise.
  */
+#[Lazy]
 class Orders extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public const PERIODS = ['week' => '7 j', 'days30' => '30 j', 'month' => 'Ce mois', 'year' => 'Année'];
 
@@ -72,8 +76,7 @@ class Orders extends NativeComponent
 
     public function mount(): void
     {
-        $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
@@ -83,38 +86,35 @@ class Orders extends NativeComponent
         $this->load();
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $api = app(LumexioApi::class);
         [$start, $end] = $this->periodRange();
         $shopId = LocalState::current()->shop_id;
+        $page = fn (int $page) => ['/orders', ['start_date' => $start, 'end_date' => $end, 'per_page' => 100, 'page' => $page]];
 
-        $stats = $this->callApi(fn () => $api->get('/orders/stats', ['start_date' => $start, 'end_date' => $end]));
-        $this->stats = $stats['stats'] ?? [];
+        $r = $this->callApiMany([
+            'me' => ['/auth/me'],
+            'stats' => ['/orders/stats', ['start_date' => $start, 'end_date' => $end]],
+            'page1' => $page(1),
+        ] + (filled($shopId) ? ['statuses' => ["/shops/{$shopId}/order-statuses"]] : []));
 
-        $statuses = filled($shopId) ? $this->callApi(fn () => $api->get("/shops/{$shopId}/order-statuses")) : null;
-        $this->statusTypes = collect($statuses['statuses'] ?? [])
+        $this->currentUser = $r['me']['user'] ?? $this->currentUser;
+        $this->stats = $r['stats']['stats'] ?? [];
+        $this->statusTypes = collect($r['statuses']['statuses'] ?? [])
             ->mapWithKeys(fn (array $status) => [mb_strtolower((string) $status['name']) => $status['type']])
             ->all();
 
-        $orders = [];
-        for ($page = 1; $page <= self::MAX_PAGES; $page++) {
-            $response = $this->callApi(fn () => $api->get('/orders', [
-                'start_date' => $start,
-                'end_date' => $end,
-                'per_page' => 100,
-                'page' => $page,
-            ]));
+        // The rest of the period's pages, once page 1 says how many there are — fetched together.
+        $lastPage = min(self::MAX_PAGES, (int) ($r['page1']['pagination']['last_page'] ?? 1));
+        $more = $lastPage > 1
+            ? $this->callApiMany(collect(range(2, $lastPage))->mapWithKeys(fn (int $n) => ["page{$n}" => $page($n)])->all())
+            : [];
 
-            array_push($orders, ...array_map(fn (array $order) => $this->compact($order), $response['orders'] ?? []));
-
-            if ($page >= ($response['pagination']['last_page'] ?? 1)) {
-                break;
-            }
-        }
-
-        $this->orders = $orders;
+        $this->orders = collect([$r['page1'], ...array_values($more)])
+            ->flatMap(fn (?array $response) => $response['orders'] ?? [])
+            ->map(fn (array $order) => $this->compact($order))
+            ->all();
         $this->visibleCount = 6;
     }
 

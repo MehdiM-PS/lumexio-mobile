@@ -4,6 +4,7 @@
     // Static read: @include'd partials have no `$this` (see dashboard.blade.php).
     $state = \App\Models\LocalState::current();
     $unreadAlertCount = $state->unread_alert_count;
+    $iconButton = 'h-[44] w-[44] items-center justify-center rounded-full border border-theme-outline bg-theme-surface';
 @endphp
 {{-- First row of every tab screen, per the mockups: shop pill on the
 leading edge, account and alerts buttons trailing. The badge sits on a
@@ -21,15 +22,15 @@ absolute children, and negative insets aren't portable). --}}
         </row>
     </pressable>
     <row class="items-center gap-2">
-        <pressable ref="header-account" class="h-[44] w-[44] items-center justify-center rounded-full border border-theme-outline bg-theme-surface" @press="openAccountSheet" a11y-label="Mon compte">
+        <pressable ref="header-account" class="{{ $iconButton }}" @press="openAccountSheet" a11y-label="Mon compte">
             <native:icon :ios="Ios::Person" :android="AndroidOutlined::Person" :size="20" class="text-theme-on-surface" />
         </pressable>
         <column class="relative h-[47] w-[47]">
-            <pressable ref="header-alerts" class="absolute left-[0] bottom-[0] h-[44] w-[44] items-center justify-center rounded-full border border-theme-outline bg-theme-surface" @press="goAlerts" a11y-label="Alertes, {{ $unreadAlertCount }} non lues">
+            <pressable ref="header-alerts" class="absolute left-0 bottom-0 {{ $iconButton }}" @press="goAlerts" a11y-label="Alertes, {{ $unreadAlertCount }} non lues">
                 <native:icon :ios="Ios::Bell" :android="AndroidOutlined::Notifications" :size="20" class="text-theme-on-surface" />
             </pressable>
             @if ($unreadAlertCount > 0)
-                <column ref="header-alerts-badge" class="absolute top-[0] right-[0] h-[18] items-center justify-center rounded-full bg-theme-destructive border-theme-background border-[2] px-[5]">
+                <column ref="header-alerts-badge" class="absolute top-0 right-0 h-[18] items-center justify-center rounded-full bg-theme-destructive border-theme-background border-[2] px-[5]">
                     <text font="bold" class="text-[11] text-white">{{ $unreadAlertCount > 99 ? '99+' : $unreadAlertCount }}</text>
                 </column>
             @endif

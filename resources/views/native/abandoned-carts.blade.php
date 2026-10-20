@@ -10,7 +10,7 @@
     $recoveryRate = AbandonedCarts::RECOVERY_RATES[$recoveryIndex];
     $count = fn ($value) => number_format((int) $value, 0, ',', ' ');
 @endphp
-<refreshable @refresh="refresh">
+<refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
@@ -109,7 +109,7 @@
                     </row>
                 </row>
                 <column class="relative w-full h-[130] mt-[14]">
-                    <row class="absolute left-[0] right-[0] bottom-[0] h-[130] items-end gap-2">
+                    <row class="absolute left-0 right-0 bottom-0 h-[130] items-end gap-2">
                         @foreach ($weeks as $week)
                             <column class="flex-1 h-[{{ $week['height'] }}] gap-[2]">
                                 @if ($week['abandonedHeight'] > 0)
@@ -119,7 +119,7 @@
                             </column>
                         @endforeach
                     </row>
-                    <column class="absolute left-[0] right-[0] bottom-[0] h-[1] bg-theme-outline" />
+                    <column class="absolute left-0 right-0 bottom-0 h-[1] bg-theme-outline" />
                     <native:lumexio-chart
                         ref="carts-lost-line"
                         type="line"
@@ -132,7 +132,7 @@
                         :legend="false"
                         :centered="true"
                         a11y-label="Manque à gagner par semaine"
-                        class="absolute left-[0] right-[0] top-[0] h-[130]"
+                        class="absolute left-0 right-0 top-0 h-[130]"
                     />
                 </column>
                 <row class="w-full mt-[6] gap-2">

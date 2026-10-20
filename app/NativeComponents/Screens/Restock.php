@@ -9,6 +9,7 @@ use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
+use Native\Mobile\Edge\Transition;
 use Native\Mobile\Facades\Dialog;
 
 /**
@@ -231,7 +232,7 @@ class Restock extends NativeComponent
         if ($this->lastApiError === null) {
             Dialog::toast($bySupplier->count().' commandes créées en brouillon');
             $this->selected = [];
-            $this->replace('/stock/supplier-orders');
+            $this->replace('/stock/supplier-orders')->transition(Transition::Fade);
         }
     }
 
