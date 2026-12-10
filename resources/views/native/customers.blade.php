@@ -2,7 +2,7 @@
 @use('App\Icons\AndroidOutlined')
 @use('App\NativeComponents\Screens\Customers')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $current = $this->currentSegment();
     $quietVips = $this->quietVips();
     $trendDelta = $this->churnTrendDelta();
@@ -12,7 +12,7 @@
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
 
         @include('native.partials.sales-sections', ['active' => 'customers'])
 
@@ -25,9 +25,9 @@
         @foreach (array_chunk($this->kpis(), 2) as $kpiRow)
             <row class="w-full gap-3">
                 @foreach ($kpiRow as $kpi)
-                    <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                    <column class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                         <text font="medium" class="text-xs uppercase tracking-wide text-theme-on-surface-variant">{{ $kpi['label'] }}</text>
-                        <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-[6] text-[22] tracking-tight text-theme-on-surface">{{ $kpi['value'] }}</text>
+                        <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-[6] text-[22] tracking-tight text-theme-on-surface">{{ $kpi['value'] }}</text>
                         <text class="mt-1 text-xs leading-[16px] text-theme-on-surface-variant">{{ $kpi['hint'] }}</text>
                     </column>
                 @endforeach
@@ -35,7 +35,7 @@
         @endforeach
 
         @if ($locked)
-            <row ref="customers-locked" class="w-full items-center gap-3 rounded-2xl bg-theme-primary-soft p-4">
+            <row ref="customers-locked" class="w-full items-center gap-3 rounded-3xl bg-theme-primary-soft p-4">
                 <native:icon :ios="Ios::LockCircle" :android="AndroidOutlined::Lock" :size="18" class="text-theme-primary-fg" />
                 <text font="medium" class="flex-1 text-[13] leading-[19px] text-theme-primary-fg">La segmentation RFM et la prédiction d’attrition sont incluses dans le plan Pro.</text>
             </row>
@@ -51,12 +51,12 @@
                     <row class="gap-[10] pt-[2] pb-2">
                         @foreach ($this->segmentCards() as $segment)
                             @php $isSelected = $segment['key'] === $selectedSegment; @endphp
-                            <pressable ref="customers-segment-{{ $segment['key'] }}" class="w-[116] p-3 rounded-2xl bg-theme-surface {{ $isSelected ? 'border-['.$segment['color'].']' : 'border-theme-card-line shadow-sm' }} border-[1.5]" @press="selectSegment('{{ $segment['key'] }}')" a11y-label="{{ $segment['label'] }}, {{ $segment['count'] }} clients">
+                            <pressable ref="customers-segment-{{ $segment['key'] }}" class="w-[116] p-3 rounded-3xl bg-theme-surface {{ $isSelected ? 'border-['.$segment['color'].']' : 'border-theme-card-line shadow-sm' }} border-[1.5]" @press="selectSegment('{{ $segment['key'] }}')" a11y-label="{{ $segment['label'] }}, {{ $segment['count'] }} clients">
                                 <row class="items-center gap-[6]">
                                     <column class="h-[10] w-[10] rounded-[3] bg-[{{ $segment['color'] }}]" />
                                     <text font="semibold" class="text-[13] text-theme-on-surface">{{ $segment['label'] }}</text>
                                 </row>
-                                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-2 text-[22] text-theme-on-surface">{{ $segment['count'] }}</text>
+                                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-2 text-[22] text-theme-on-surface">{{ $segment['count'] }}</text>
                                 <text class="text-[11] text-theme-on-surface-variant">{{ $segment['percent'] }} des clients</text>
                             </pressable>
                         @endforeach
@@ -64,7 +64,7 @@
                 </scroll-view>
 
                 @if ($current)
-                    <column ref="customers-segment-detail" class="w-full mt-[6] rounded-[18] bg-theme-surface border border-theme-card-line shadow-sm">
+                    <column ref="customers-segment-detail" class="w-full mt-[6] rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm">
                         <column class="w-full h-[4] rounded-full bg-[{{ $current['color'] }}]" />
                         <column class="w-full p-4">
                             <row class="w-full items-center justify-between gap-2">
@@ -157,7 +157,7 @@
                     <column class="flex-1">
                         <text font="semibold" class="text-base text-theme-on-surface">Attrition clients</text>
                         <row class="mt-[6] items-end gap-2">
-                            <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="text-[26] text-theme-on-surface">{{ $this->averageChurn() ?? '—' }} %</text>
+                            <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="text-[26] text-theme-on-surface">{{ $this->averageChurn() ?? '—' }} %</text>
                             @if ($trendDelta !== null)
                                 <text font="semibold" class="text-xs {{ $trendDelta <= 0 ? 'text-theme-success-fg' : 'text-theme-danger-fg' }}">{{ $trendDelta <= 0 ? '−' : '+' }}{{ number_format(abs($trendDelta), 1, ',', ' ') }} pt</text>
                             @endif

@@ -3,7 +3,7 @@
 @use('App\Support\Money')
 @use('App\NativeComponents\Screens\Forecasts')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $overline = 'text-xs uppercase tracking-wide text-theme-on-surface-variant';
     $confidence = $this->confidence();
     $lowConfidence = $confidence > 0 && $confidence < 60;
@@ -18,7 +18,7 @@
         @include('native.partials.tab-header')
 
         <column class="w-full">
-            <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Prévisions</text>
+            <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Prévisions</text>
             <text class="mt-1 text-[13] text-theme-ink-muted">Anticipez votre demande et optimisez vos stocks</text>
         </column>
 
@@ -30,7 +30,7 @@
 
         <row class="w-full gap-3">
             @foreach ($this->kpis() as $kpi)
-                <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                <column class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                     <text font="medium" class="{{ $overline }}">{{ $kpi['label'] }}</text>
                     <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-[6] text-[21] tracking-tight text-theme-on-surface">{{ $kpi['value'] }}</text>
                     <text class="mt-1 text-xs text-theme-on-surface-variant">{{ $kpi['hint'] }}</text>
@@ -38,7 +38,7 @@
             @endforeach
         </row>
         <row class="w-full gap-3">
-            <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+            <column class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                 <text font="medium" class="{{ $overline }}">Tendance</text>
                 <row class="mt-[6] items-center gap-2">
                     <column class="h-[30] w-[30] items-center justify-center rounded-full bg-theme-{{ $trend['tone'] === 'primary' ? 'primary-soft' : $trend['tone'].'-soft' }}">
@@ -48,7 +48,7 @@
                 </row>
                 <text class="mt-[6] text-xs text-theme-on-surface-variant">vs semaine précédente</text>
             </column>
-            <row class="flex-1 items-center gap-[10] rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+            <row class="flex-1 items-center gap-[10] rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                 <column class="flex-1">
                     <text font="medium" class="{{ $overline }}">Fiabilité</text>
                     <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" ref="forecast-confidence" font="bold" class="mt-[6] text-[21] text-theme-on-surface">{{ $confidence }} %</text>

@@ -2,7 +2,7 @@
 @use('App\Icons\AndroidOutlined')
 @use('App\NativeComponents\Screens\Recommendations')
 @php
-    $cardFrame = 'w-full rounded-[18] bg-theme-surface border border-theme-card-line shadow-sm';
+    $cardFrame = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
 @endphp
 <refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
@@ -11,8 +11,8 @@
         <column class="w-full">
             <text font="semibold" class="text-xs uppercase tracking-widest text-theme-primary-fg">Actions</text>
             <row class="mt-1 items-end gap-[6]">
-                <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Recommandations</text>
-                <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-primary-fg">IA</text>
+                <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Recommandations</text>
+                <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-primary-fg">IA</text>
             </row>
             <text class="mt-[6] text-[13] leading-[19px] text-theme-ink-muted">Classées par priorité. Traitez-les ou écartez-les pour garder la liste à jour.</text>
         </column>
@@ -24,13 +24,13 @@
         @endif
 
         <row class="w-full gap-3">
-            <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+            <column class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                 <text font="medium" class="text-xs uppercase tracking-wide text-theme-on-surface-variant">Actives</text>
-                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" ref="recommendations-active-count" font="bold" class="mt-[6] text-[26] text-theme-on-surface">{{ count($open) }}</text>
+                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" ref="recommendations-active-count" font="display" class="mt-[6] text-[26] text-theme-on-surface">{{ count($open) }}</text>
             </column>
-            <pressable ref="recommendations-urgent-only" class="flex-1 rounded-2xl bg-theme-danger-soft p-[14]" @press="showUrgentOnly" a11y-label="Urgentes : {{ $this->urgentCount() }}, afficher uniquement">
+            <pressable ref="recommendations-urgent-only" class="flex-1 rounded-3xl bg-theme-danger-soft p-[14]" @press="showUrgentOnly" a11y-label="Urgentes : {{ $this->urgentCount() }}, afficher uniquement">
                 <text font="medium" class="text-xs uppercase tracking-wide text-theme-danger-fg">Urgentes</text>
-                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-[6] text-[26] text-theme-danger-fg">{{ $this->urgentCount() }}</text>
+                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-[6] text-[26] text-theme-danger-fg">{{ $this->urgentCount() }}</text>
                 <text font="semibold" class="text-xs underline text-theme-danger-fg">afficher uniquement</text>
             </pressable>
         </row>
@@ -120,7 +120,7 @@
                                         <text font="semibold" class="text-sm text-theme-ink-muted">Pas intéressé</text>
                                     </row>
                                 </pressable>
-                                <pressable ref="recommendation-{{ $card['id'] }}-done" class="flex-1 h-[44] items-center justify-center rounded-xl bg-theme-primary shadow-sm" @press="markDone({{ $card['id'] }})">
+                                <pressable ref="recommendation-{{ $card['id'] }}-done" class="flex-1 h-[44] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="markDone({{ $card['id'] }})">
                                     <row class="items-center gap-[6]">
                                         <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="16" class="text-white" />
                                         <text font="semibold" class="text-sm text-white">Effectuée</text>
@@ -130,7 +130,7 @@
                         </column>
                     </column>
                 @empty
-                    <column ref="recommendations-empty" class="w-full items-center rounded-[18] border-theme-line-strong border-[1.5] px-5 py-10">
+                    <column ref="recommendations-empty" class="w-full items-center rounded-3xl border-theme-line-strong border-[1.5] px-5 py-10">
                         <text font="semibold" class="text-center text-base text-theme-on-surface">Aucune recommandation ne correspond à ces filtres</text>
                         <text class="mt-[6] text-center text-[13] text-theme-ink-muted">Modifiez ou réinitialisez les filtres pour voir les autres recommandations.</text>
                     </column>
@@ -144,7 +144,7 @@
                         $soft = ['success' => 'success-soft', 'primary' => 'primary-soft', 'muted' => 'surface-variant'][$card['tone']];
                         $fg = ['success' => 'success-fg', 'primary' => 'primary-fg', 'muted' => 'on-surface-variant'][$card['tone']];
                     @endphp
-                    <row ref="recommendation-closed-{{ $card['id'] }}" class="w-full items-start gap-3 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                    <row ref="recommendation-closed-{{ $card['id'] }}" class="w-full items-start gap-3 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                         <column class="h-[34] w-[34] items-center justify-center rounded-[10] bg-theme-{{ $soft }}">
                             <native:icon :ios="$card['method'] === 'reopen' ? Ios::Checkmark : Ios::Xmark" :android="$card['method'] === 'reopen' ? AndroidOutlined::Check : AndroidOutlined::Close" :size="16" class="text-theme-{{ $fg }}" />
                         </column>
@@ -157,7 +157,7 @@
                         </pressable>
                     </row>
                 @empty
-                    <column class="w-full items-center rounded-2xl border-theme-line-strong border-[1.5] px-5 py-8">
+                    <column class="w-full items-center rounded-3xl border-theme-line-strong border-[1.5] px-5 py-8">
                         <text class="text-center text-sm text-theme-ink-muted">Rien ici pour le moment.</text>
                     </column>
                 @endforelse

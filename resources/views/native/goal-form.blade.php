@@ -2,7 +2,7 @@
 @use('App\Icons\AndroidOutlined')
 @use('App\NativeComponents\Screens\GoalForm')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-4';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-4';
     $label = 'text-sm text-theme-ink-muted';
     $field = 'w-full py-[14] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
     $recurring = $kind === 'recurring';
@@ -31,7 +31,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                         <row class="w-full gap-2">
                             @foreach ($metricRow as $key => $metricLabel)
                                 @php $isSelected = $key === $metric; @endphp
-                                <pressable ref="goal-form-metric-{{ $key }}" class="flex-1 h-[44] px-3 justify-center rounded-xl {{ $isSelected ? 'border-theme-primary bg-theme-primary-soft' : 'border-theme-outline bg-theme-surface' }} border-[1.5]" @press="selectMetric('{{ $key }}')" a11y-label="{{ $metricLabel }}">
+                                <pressable ref="goal-form-metric-{{ $key }}" class="flex-1 h-[44] px-3 justify-center rounded-full {{ $isSelected ? 'border-theme-primary bg-theme-primary-soft' : 'border-theme-outline bg-theme-surface' }} border-[1.5]" @press="selectMetric('{{ $key }}')" a11y-label="{{ $metricLabel }}">
                                     <text font="semibold" class="text-[13] {{ $isSelected ? 'text-theme-primary-fg' : 'text-theme-ink-muted' }}">{{ $metricLabel }}</text>
                                 </pressable>
                             @endforeach
@@ -155,7 +155,7 @@ explicit `back` (see supplier-form.blade.php). --}}
 
 <native:bottom-bar>
     <column class="w-full px-5 pt-[14] pb-2">
-        <pressable ref="goal-form-submit" class="w-full h-[54] items-center justify-center rounded-[14] bg-theme-primary shadow-sm" @press="save" a11y-label="{{ $goalId === null ? 'Créer l’objectif' : 'Enregistrer' }}">
+        <pressable ref="goal-form-submit" class="w-full h-[54] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="save" a11y-label="{{ $goalId === null ? 'Créer l’objectif' : 'Enregistrer' }}">
             @if ($saving)
                 <activity-indicator size="small" color="white" />
             @else

@@ -3,7 +3,7 @@
 @use('App\Support\Money')
 @use('App\NativeComponents\Screens\Orders')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $kpiIcons = [
         'bag' => [Ios::Bag, AndroidOutlined::ShoppingBag],
         'cancel' => [Ios::Xmark, AndroidOutlined::Close],
@@ -17,7 +17,7 @@
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
 
         @include('native.partials.sales-sections', ['active' => 'orders'])
 
@@ -38,7 +38,7 @@
         @foreach (array_chunk($this->kpis(), 2) as $kpiRow)
             <row class="w-full gap-3">
                 @foreach ($kpiRow as $kpi)
-                    <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                    <column class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                         <row class="w-full items-center justify-between">
                             <text font="medium" class="text-xs uppercase tracking-wide text-theme-on-surface-variant">{{ $kpi['label'] }}</text>
                             <column class="h-[26] w-[26] items-center justify-center rounded-lg bg-theme-{{ $kpi['soft'] }}">
@@ -58,7 +58,7 @@
                     <native:icon :ios="Ios::Magnifyingglass" :android="AndroidOutlined::Search" :size="18" class="text-theme-on-surface-variant" />
                     <native:bare-text-input ref="orders-search" native:model.debounce.400ms="search" placeholder="Réf., client, produit…" a11y-label="Rechercher une commande" class="flex-1 text-[15]" />
                 </row>
-                <pressable ref="orders-filters" class="h-[44] w-[44] items-center justify-center rounded-xl border {{ $carrierFilter || $paymentFilter ? 'border-theme-primary bg-theme-primary-soft' : 'border-theme-outline bg-theme-surface' }}" @press="openFilters" a11y-label="Filtres : transporteur, paiement">
+                <pressable ref="orders-filters" class="h-[44] w-[44] items-center justify-center rounded-full border {{ $carrierFilter || $paymentFilter ? 'border-theme-primary bg-theme-primary-soft' : 'border-theme-outline bg-theme-surface' }}" @press="openFilters" a11y-label="Filtres : transporteur, paiement">
                     <native:icon :ios="Ios::SliderHorizontal3" :android="AndroidOutlined::Tune" :size="20" class="text-theme-on-surface" />
                 </pressable>
             </row>
@@ -192,7 +192,7 @@
                         </row>
                     </column>
                 @endforeach
-                <pressable ref="orders-filters-apply" class="w-full h-[50] items-center justify-center rounded-[14] bg-theme-primary" @press="closeFilters">
+                <pressable ref="orders-filters-apply" class="w-full h-[50] items-center justify-center rounded-full bg-theme-primary" @press="closeFilters">
                     <text font="semibold" class="text-[15] text-white">Voir {{ count($this->filteredOrders()) }} commandes</text>
                 </pressable>
             </column>

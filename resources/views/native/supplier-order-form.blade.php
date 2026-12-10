@@ -1,7 +1,7 @@
 @use('App\Icons\Ios')
 @use('App\Icons\AndroidOutlined')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $label = 'text-sm text-theme-ink-muted';
     $field = 'w-full py-[14] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
     $totals = $this->totals();
@@ -109,7 +109,7 @@
                         @endif
                     </column>
                 @empty
-                    <column ref="so-form-empty" class="w-full items-center rounded-2xl border-theme-line-strong border-[1.5] px-5 py-7">
+                    <column ref="so-form-empty" class="w-full items-center rounded-3xl border-theme-line-strong border-[1.5] px-5 py-7">
                         <text class="text-center text-sm text-theme-ink-muted">Recherchez et ajoutez des produits ci-dessus</text>
                     </column>
                 @endforelse
@@ -137,7 +137,7 @@
                     <pressable class="flex-1 h-[50] items-center justify-center rounded-[14] border border-theme-outline bg-theme-surface" @press="closeSupplierSheet">
                         <text font="semibold" class="text-[15] text-theme-on-surface">Annuler</text>
                     </pressable>
-                    <pressable ref="so-form-supplier-create" class="flex-1 h-[50] items-center justify-center rounded-[14] bg-theme-primary" @press="createSupplier">
+                    <pressable ref="so-form-supplier-create" class="flex-1 h-[50] items-center justify-center rounded-full bg-theme-primary" @press="createSupplier">
                         <text font="semibold" class="text-[15] text-white">Créer</text>
                     </pressable>
                 </row>
@@ -162,7 +162,7 @@
                 <text ref="so-form-total" font="bold" class="text-lg text-theme-primary-fg">{{ $totals['total'] }}</text>
             </column>
         </row>
-        <pressable ref="so-form-save" class="w-full h-[52] mt-3 items-center justify-center rounded-[14] bg-theme-primary shadow-sm" @press="save">
+        <pressable ref="so-form-save" class="w-full h-[52] mt-3 items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="save">
             @if ($saving)
                 <activity-indicator size="small" color="white" />
             @else

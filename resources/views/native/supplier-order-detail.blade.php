@@ -10,7 +10,7 @@
     $margin = $order['margin'] ?? [];
     $supplierName = $order['supplier']['name'] ?? null;
     $supplierInitials = $supplierName ? mb_strtoupper(collect(preg_split('/[\s&]+/u', $supplierName))->filter()->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('')) : '?';
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $confirmation = $this->confirmation();
 @endphp
 {{-- Pushed from the Stock tab into a fresh native_root_stack, hence the
@@ -35,11 +35,11 @@ explicit `back` (see supplier-form.blade.php). --}}
                     <text font="semibold" class="text-xs text-theme-{{ $status['fg'] }}">{{ $status['label'] }}</text>
                 </row>
             </row>
-            <text font="bold" class="mt-[6] text-2xl leading-[1.2] tracking-tight text-theme-on-background">{{ ($order['name'] ?? null) ?: ($order['reference'] ?? '') }}</text>
+            <text font="display" class="mt-[6] text-2xl leading-[1.2] tracking-tight text-theme-on-background">{{ ($order['name'] ?? null) ?: ($order['reference'] ?? '') }}</text>
         </column>
 
         @if ($isCancelled)
-            <column ref="so-detail-cancelled" class="w-full rounded-2xl bg-theme-danger-soft p-[14]">
+            <column ref="so-detail-cancelled" class="w-full rounded-3xl bg-theme-danger-soft p-[14]">
                 <text font="bold" class="text-[13] leading-[19px] text-theme-danger-fg">Commande annulée</text>
                 <text class="text-[13] leading-[19px] text-theme-danger-fg">Cette commande n'est plus suivie et son stock attendu a été retiré des prévisions. Vous pouvez la dupliquer ou la supprimer.</text>
             </column>
@@ -199,7 +199,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                         <pressable ref="so-detail-confirm-no" class="flex-1 h-[50] items-center justify-center rounded-[14] border border-theme-outline bg-theme-surface" @press="closeConfirm">
                             <text font="semibold" class="text-[15] text-theme-on-surface">Annuler</text>
                         </pressable>
-                        <pressable ref="so-detail-confirm-yes" class="flex-1 h-[50] items-center justify-center rounded-[14] {{ $confirmation['destructive'] ? 'bg-theme-destructive' : 'bg-theme-primary' }}" @press="confirm">
+                        <pressable ref="so-detail-confirm-yes" class="flex-1 h-[50] items-center justify-center rounded-full {{ $confirmation['destructive'] ? 'bg-theme-destructive' : 'bg-theme-primary' }}" @press="confirm">
                             <text font="semibold" class="text-[15] text-white">{{ $confirmation['yes'] }}</text>
                         </pressable>
                     </row>
@@ -226,13 +226,13 @@ explicit `back` (see supplier-form.blade.php). --}}
                                 <text font="semibold" class="text-base text-theme-on-surface">+</text>
                             </pressable>
                         </row>
-                        <pressable ref="so-receive-{{ $item['id'] }}-all" class="h-[36] px-2 items-center justify-center rounded-[9] bg-theme-primary-soft" @press="receiveAll({{ $item['id'] }})">
+                        <pressable ref="so-receive-{{ $item['id'] }}-all" class="h-[36] px-2 items-center justify-center rounded-full bg-theme-primary-soft" @press="receiveAll({{ $item['id'] }})">
                             <text font="bold" class="text-xs text-theme-primary-fg">Tout</text>
                         </pressable>
                     </row>
                     <column class="w-full h-[1] bg-theme-outline" />
                 @endforeach
-                <pressable ref="so-receive-confirm" class="w-full h-[52] mt-4 items-center justify-center rounded-[14] bg-theme-primary" @press="confirmReceive">
+                <pressable ref="so-receive-confirm" class="w-full h-[52] mt-4 items-center justify-center rounded-full bg-theme-primary" @press="confirmReceive">
                     <text font="semibold" class="text-base text-white">Confirmer la réception</text>
                 </pressable>
             </column>
@@ -247,7 +247,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                 <text font="semibold" class="text-sm text-theme-on-surface">{{ $actions['secondary'][0] }}</text>
             </pressable>
         @endif
-        <pressable ref="so-detail-primary" class="flex-1 h-[52] items-center justify-center rounded-[14] bg-theme-primary shadow-sm" @press="{{ $actions['primary'][1] }}">
+        <pressable ref="so-detail-primary" class="flex-1 h-[52] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="{{ $actions['primary'][1] }}">
             <text font="semibold" class="text-[15] text-white">{{ $actions['primary'][0] }}</text>
         </pressable>
     </row>

@@ -1,14 +1,14 @@
 @use('App\Support\Money')
 @use('App\NativeComponents\Screens\Sales')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $kpis = $this->kpis();
 @endphp
 <refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
 
         @include('native.partials.sales-sections', ['active' => 'revenue'])
 
@@ -41,7 +41,7 @@
             <row class="w-full gap-3">
                 @foreach ($kpiRow as $kpi)
                     @php $up = $kpi['change'] >= 0; @endphp
-                    <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                    <column class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                         <text font="medium" class="text-xs uppercase tracking-wide text-theme-on-surface-variant">{{ $kpi['label'] }}</text>
                         <text font="bold" class="mt-[6] text-[21] tracking-tight text-theme-on-surface" content-transition="numeric" animate-duration="450" animate-easing="ease-out">{{ $kpi['current'] }}</text>
                         <row class="mt-[6]">

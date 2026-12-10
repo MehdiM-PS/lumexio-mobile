@@ -1,7 +1,7 @@
 @use('App\Icons\Ios')
 @use('App\Icons\AndroidOutlined')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-4';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-4';
     $label = 'text-sm text-theme-ink-muted';
     $field = 'w-full py-[14] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
 @endphp
@@ -20,14 +20,14 @@ the explicit `back` (see supplier-form.blade.php). --}}
         <row class="w-full items-center gap-[14]">
             <column class="relative h-[66] w-[66]">
                 <column class="absolute left-0 top-0 h-[64] w-[64] items-center justify-center rounded-full bg-theme-primary-tint">
-                    <text ref="profile-initials" font="bold" class="text-2xl text-theme-primary-fg">{{ $this->accountInitialsFor($nameInput) }}</text>
+                    <text ref="profile-initials" font="display" class="text-2xl text-theme-primary-fg">{{ $this->accountInitialsFor($nameInput) }}</text>
                 </column>
                 <column class="absolute right-0 bottom-0 h-[22] w-[22] items-center justify-center rounded-full bg-theme-primary border-theme-background border-[3]">
                     <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="10" class="text-white" />
                 </column>
             </column>
             <column class="flex-1">
-                <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Compte</text>
+                <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Compte</text>
                 <text class="mt-[2] text-[13] text-theme-ink-muted">Profil et sécurité</text>
             </column>
         </row>
@@ -65,7 +65,7 @@ the explicit `back` (see supplier-form.blade.php). --}}
                         <text font="semibold" class="text-[15] text-theme-success-fg">Enregistré !</text>
                     </row>
                 @else
-                    <pressable ref="profile-save-button" class="w-full h-[48] items-center justify-center rounded-xl bg-theme-primary shadow-sm" @press="save">
+                    <pressable ref="profile-save-button" class="w-full h-[48] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="save">
                         @if ($saving)
                             <activity-indicator size="small" color="white" />
                         @else
@@ -76,7 +76,7 @@ the explicit `back` (see supplier-form.blade.php). --}}
             </column>
         </column>
 
-        <pressable ref="profile-security" class="w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm px-4 py-[14]" @press="goSecurity">
+        <pressable ref="profile-security" class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm px-4 py-[14]" @press="goSecurity">
             <row class="w-full items-center gap-3">
                 <column class="h-[34] w-[34] items-center justify-center rounded-[10] bg-theme-surface-variant">
                     <native:icon :ios="Ios::LockCircle" :android="AndroidOutlined::Lock" :size="18" class="text-theme-ink-muted" />

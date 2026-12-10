@@ -4,7 +4,7 @@
     <column class="w-full px-5 pt-2 pb-[96] gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
 
         @include('native.partials.stock-sections', ['active' => 'suppliers'])
 
@@ -19,7 +19,7 @@
             <native:bare-text-input ref="suppliers-search" native:model.debounce.400ms="search" placeholder="Nom, contact ou email…" a11y-label="Rechercher un fournisseur" class="flex-1 text-[15]" />
         </row>
 
-        <column class="w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm">
+        <column class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm">
             @forelse ($suppliers as $supplier)
                 <pressable ref="supplier-{{ $supplier['id'] }}" class="w-full px-[14] py-3" @press="select({{ $supplier['id'] }})">
                     <row class="w-full items-center gap-3">

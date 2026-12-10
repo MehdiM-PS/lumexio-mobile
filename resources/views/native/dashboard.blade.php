@@ -3,7 +3,7 @@
 @use('App\Support\Money')
 @use('App\Support\GoalPresenter')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $overline = 'text-xs uppercase tracking-wide text-theme-on-surface-variant';
     $dayWord = $this->dayWord();
     $forecastPercent = $widgets['ca_forecast_percent'] ?? null;
@@ -14,7 +14,7 @@
 
         <row class="w-full items-end justify-between gap-3">
             <column class="flex-1 gap-1">
-                <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Vue d'ensemble</text>
+                <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Vue d'ensemble</text>
                 <row class="items-center gap-[6]">
                     <column class="h-[6] w-[6] rounded-full bg-theme-success" />
                     <text ref="dashboard-subtitle" class="text-xs text-theme-on-surface-variant">{{ $this->subtitle() }}</text>
@@ -49,9 +49,9 @@
             </row>
         @endif
 
-        {{-- Hero: the day's CA on the brand teal, its hourly bars and the
+        {{-- Hero: the day's CA on the ink hero with its figure in lime, its hourly bars and the
         progress against the day's forecast. --}}
-        <column ref="dashboard-hero" class="w-full rounded-[22] bg-theme-hero p-5 shadow-lg">
+        <column ref="dashboard-hero" class="w-full rounded-[28] bg-theme-hero p-5 shadow-lg">
             <row class="w-full items-center gap-2">
                 <column class="h-[22] w-[22] items-center justify-center rounded-[7] bg-white/14">
                     <native:icon :ios="Ios::ChartLineUptrendXyaxis" :android="AndroidOutlined::ShowChart" :size="13" class="text-white" />
@@ -60,7 +60,7 @@
                 <spacer />
                 <text class="text-xs text-white/80">{{ $this->heroDate() }}</text>
             </row>
-            <text ref="dashboard-hero-revenue" font="bold" class="mt-[10] text-[46] leading-none tracking-tight text-white" content-transition="numeric" animate-duration="450" animate-easing="ease-out">
+            <text ref="dashboard-hero-revenue" font="display" class="mt-[10] text-[46] leading-none tracking-tight text-theme-hero-figure" content-transition="numeric" animate-duration="450" animate-easing="ease-out">
                 {{ Money::format(abs($metrics['revenue_today'] ?? 0), 0) }}
             </text>
             <row ref="dashboard-hero-hours" class="w-full h-[56] mt-[18] items-end gap-[3]" a11y-label="CA par heure">
@@ -87,14 +87,14 @@
         @foreach (array_chunk($this->kpis(), 2) as $kpiRow)
             <row class="w-full gap-3">
                 @foreach ($kpiRow as $kpi)
-                    <column class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                    <column class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                         <row class="w-full items-center justify-between">
                             <text font="medium" class="{{ $overline }}">{{ $kpi['label'] }}</text>
                             <column class="h-[26] w-[26] items-center justify-center rounded-lg bg-theme-surface-variant">
                                 <native:icon :ios="$kpi['ios']" :android="$kpi['android']" :size="14" class="text-theme-on-surface-variant" />
                             </column>
                         </row>
-                        <text font="bold" class="mt-[6] text-[22] tracking-tight text-theme-on-surface" content-transition="numeric" animate-duration="450" animate-easing="ease-out">{{ $kpi['value'] }}</text>
+                        <text font="display" class="mt-[6] text-[22] tracking-tight text-theme-on-surface" content-transition="numeric" animate-duration="450" animate-easing="ease-out">{{ $kpi['value'] }}</text>
                         <text font="{{ $kpi['tone'] ? 'semibold' : 'default' }}" class="mt-1 text-xs {{ $kpi['tone'] ? 'text-theme-'.$kpi['tone'].'-fg' : 'text-theme-on-surface-variant' }}">{{ $kpi['hint'] }}</text>
                     </column>
                 @endforeach
@@ -179,7 +179,7 @@
                 <text font="semibold" class="text-base text-theme-on-surface">CA sur 30 jours</text>
                 <text class="text-xs text-theme-on-surface-variant">moy. {{ Money::format($this->revenue30dTotal() / max(1, count($revenue30d['revenue'] ?? [])), 0) }}/j</text>
             </row>
-            <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-2xl tracking-tight text-theme-on-surface">{{ Money::format($this->revenue30dTotal(), 0) }}</text>
+            <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-2xl tracking-tight text-theme-on-surface">{{ Money::format($this->revenue30dTotal(), 0) }}</text>
             <native:lumexio-chart
                 ref="dashboard-revenue-30d-chart"
                 type="area"
@@ -227,18 +227,18 @@
         </column>
 
         <row class="w-full gap-3">
-            <pressable ref="dashboard-stockouts" class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]" @navigate="'/stock/restock'">
+            <pressable ref="dashboard-stockouts" class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]" @navigate="'/stock/restock'">
                 <row class="w-full items-center justify-between">
                     <text font="medium" class="{{ $overline }}">Ruptures 7 j</text>
                     <native:icon :ios="Ios::ExclamationmarkTriangle" :android="AndroidOutlined::Warning" :size="16" class="text-theme-warning" />
                 </row>
                 <row class="mt-[6] items-end gap-2">
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" ref="dashboard-kpi-critical-stock" font="bold" class="text-[26] text-theme-on-surface">{{ $this->criticalStockCount() }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" ref="dashboard-kpi-critical-stock" font="display" class="text-[26] text-theme-on-surface">{{ $this->criticalStockCount() }}</text>
                     <text font="semibold" class="text-[13] {{ $this->criticalStockCount() > 0 ? 'text-theme-warning-fg' : 'text-theme-success-fg' }}">{{ $this->criticalStockCount() > 0 ? 'À surveiller' : 'Rien à signaler' }}</text>
                 </row>
                 <text class="mt-1 text-xs leading-[16px] text-theme-ink-muted">{{ $threatenedRevenue > 0 ? Money::format($threatenedRevenue, 0).' de CA menacé · réapprovisionner' : 'Aucun CA menacé' }}</text>
             </pressable>
-            <column ref="dashboard-next-event" class="flex-1 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+            <column ref="dashboard-next-event" class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                 <text font="medium" class="{{ $overline }}">Prochain événement</text>
                 @if ($event = $this->nextEvent())
                     <row class="mt-2 items-center gap-[10]">

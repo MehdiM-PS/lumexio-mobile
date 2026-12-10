@@ -2,7 +2,7 @@
 @use('App\Icons\AndroidOutlined')
 @use('App\NativeComponents\Screens\Acquisition')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     // Channel colors are either fixed hex values or theme tokens (untracked/rest).
     $fill = fn (string $color) => str_starts_with($color, '#') ? "bg-[{$color}]" : "bg-theme-{$color}";
     $coverage = $data['coverage'] ?? [];
@@ -14,7 +14,7 @@
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
 
         @include('native.partials.sales-sections', ['active' => 'acquisition'])
 
@@ -35,7 +35,7 @@
         ])
 
         @if (filled($missingConsent))
-            <column ref="acquisition-consent" class="w-full rounded-2xl bg-theme-warning-soft p-[14]">
+            <column ref="acquisition-consent" class="w-full rounded-3xl bg-theme-warning-soft p-[14]">
                 <text font="bold" class="text-[13] leading-[19px] text-theme-warning-fg">Aucune source d'acquisition reçue de {{ $missingConsent }}</text>
                 <text class="text-[13] leading-[19px] text-theme-warning-fg">Lumexio n'enregistre la source d'une commande que si le visiteur a accepté les cookies publicitaires (Google Consent Mode v2). Activez Consent Mode v2 dans votre outil de cookies : les sources apparaîtront sur vos nouvelles commandes.</text>
             </column>
@@ -120,7 +120,7 @@
                 </pressable>
                 <row class="items-center gap-[10]">
                     <column class="h-[14] w-[14] rounded-[4] {{ $fill($selected['color']) }}" />
-                    <text font="bold" class="text-[22] text-theme-on-surface">{{ $selected['label'] }}</text>
+                    <text font="display" class="text-[22] text-theme-on-surface">{{ $selected['label'] }}</text>
                 </row>
                 @foreach (array_chunk($selected['kpis'], 3) as $kpiRow)
                     <row class="w-full gap-2">

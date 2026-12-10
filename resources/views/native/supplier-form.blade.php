@@ -38,7 +38,7 @@
             </row>
         @endif
 
-        <column class="w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-4 gap-[14]">
+        <column class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-4 gap-[14]">
             <column class="w-full gap-[6]">
                 <text font="medium" class="{{ $label }}">Nom</text>
                 <native:bare-text-input ref="supplier-name" native:model="name" keyboard="text" placeholder="Nom du fournisseur" a11y-label="Nom" class="{{ $field }}" />
@@ -69,7 +69,7 @@
 
 <native:bottom-bar>
     <column class="w-full px-5 pt-[14] pb-2">
-        <pressable ref="supplier-submit" class="w-full h-[52] items-center justify-center rounded-[14] bg-theme-primary shadow-sm" @press="submit" a11y-label="Enregistrer">
+        <pressable ref="supplier-submit" class="w-full h-[52] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="submit" a11y-label="Enregistrer">
             @if ($loading)
                 <activity-indicator size="small" color="white" />
             @else

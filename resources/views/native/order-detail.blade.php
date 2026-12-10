@@ -35,7 +35,7 @@
     @endif
 
     <row class="w-full justify-between">
-        <text class="text-xl font-bold text-theme-on-background" font="InstrumentSerif-Regular">
+        <text class="text-xl font-bold text-theme-on-background" font="serif">
             {{ $order['reference'] ?? '' }}
         </text>
         @if (! empty($order['status_label']))

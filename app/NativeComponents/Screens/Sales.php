@@ -31,17 +31,17 @@ class Sales extends NativeComponent
     public const PERIODS = ['week' => '7 j', 'days30' => '30 j', 'month' => 'Ce mois', 'year' => 'Année'];
 
     /** Fixed category colors, as in the mockup (identical in both themes). */
-    public const CATEGORY_COLORS = ['#0D9488', '#3B82F6', '#D97706', '#8B5CF6'];
+    public const CATEGORY_COLORS = ['#6F8A14', '#1C86B8', '#E8553A', '#7B5FD0'];
 
     /** @var array<string, array{label: string, color: string}> */
     public const SEGMENTS = [
-        'vip' => ['label' => 'VIP', 'color' => '#0D9488'],
-        'loyal' => ['label' => 'Fidèles', 'color' => '#3B82F6'],
-        'potential' => ['label' => 'Potentiels', 'color' => '#8B5CF6'],
-        'new' => ['label' => 'Nouveaux', 'color' => '#65A30D'],
-        'at_risk' => ['label' => 'À risque', 'color' => '#D97706'],
-        'lost' => ['label' => 'Perdus', 'color' => '#DB2777'],
-        'inactive' => ['label' => 'Inactifs', 'color' => '#9CA3AF'],
+        'vip' => ['label' => 'VIP', 'color' => '#6F8A14'],
+        'loyal' => ['label' => 'Fidèles', 'color' => '#1C86B8'],
+        'potential' => ['label' => 'Potentiels', 'color' => '#7B5FD0'],
+        'new' => ['label' => 'Nouveaux', 'color' => '#B8860B'],
+        'at_risk' => ['label' => 'À risque', 'color' => '#E8553A'],
+        'lost' => ['label' => 'Perdus', 'color' => '#D03F86'],
+        'inactive' => ['label' => 'Inactifs', 'color' => '#9C9786'],
     ];
 
     public string $salesPeriod = 'days30';
@@ -210,7 +210,7 @@ class Sales extends NativeComponent
     {
         return [
             ['name' => 'CA', 'data' => array_map('floatval', $this->revenueChart['revenue'] ?? []), 'fill' => true, 'color' => 'theme:chart'],
-            ['name' => 'Marge nette', 'data' => array_map('floatval', $this->revenueChart['margin'] ?? []), 'color' => '#3B82F6'],
+            ['name' => 'Marge nette', 'data' => array_map('floatval', $this->revenueChart['margin'] ?? []), 'color' => '#1C86B8'],
         ];
     }
 

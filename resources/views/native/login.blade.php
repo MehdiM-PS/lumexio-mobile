@@ -52,7 +52,7 @@
             </row>
         @endif
 
-        <pressable ref="submit-button" class="w-full h-[54] mt-1 items-center justify-center rounded-[14] bg-theme-primary shadow-md {{ $loading ? 'opacity-80' : '' }}" @press="submit" a11y-label="Se connecter">
+        <pressable ref="submit-button" class="w-full h-[54] mt-1 items-center justify-center rounded-full bg-theme-primary shadow-md {{ $loading ? 'opacity-80' : '' }}" @press="submit" a11y-label="Se connecter">
             @if ($loading)
                 <activity-indicator size="small" color="white" />
             @else

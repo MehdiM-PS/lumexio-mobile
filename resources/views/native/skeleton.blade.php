@@ -13,10 +13,10 @@ its data is cached on the device. --}}
     <column class="h-[34] w-[200] mt-2 rounded-[10] bg-theme-surface-variant opacity-50" animate-loop="true" animate-duration="900" />
     @foreach (range(1, 2) as $row)
         <row class="w-full gap-3">
-            <column class="flex-1 h-[96] rounded-2xl bg-theme-surface-variant opacity-50" animate-loop="true" animate-duration="900" />
-            <column class="flex-1 h-[96] rounded-2xl bg-theme-surface-variant opacity-50" animate-loop="true" animate-duration="900" />
+            <column class="flex-1 h-[96] rounded-3xl bg-theme-surface-variant opacity-50" animate-loop="true" animate-duration="900" />
+            <column class="flex-1 h-[96] rounded-3xl bg-theme-surface-variant opacity-50" animate-loop="true" animate-duration="900" />
         </row>
     @endforeach
-    <column class="w-full h-[180] rounded-2xl bg-theme-surface-variant opacity-50" animate-loop="true" animate-duration="900" />
-    <column class="w-full h-[120] rounded-2xl bg-theme-surface-variant opacity-50" animate-loop="true" animate-duration="900" />
+    <column class="w-full h-[180] rounded-3xl bg-theme-surface-variant opacity-50" animate-loop="true" animate-duration="900" />
+    <column class="w-full h-[120] rounded-3xl bg-theme-surface-variant opacity-50" animate-loop="true" animate-duration="900" />
 </column>

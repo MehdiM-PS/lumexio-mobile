@@ -21,7 +21,7 @@ explicit `back` (see supplier-form.blade.php). --}}
 <refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-3 pb-10 gap-4">
         <column class="w-full">
-            <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Alertes</text>
+            <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Alertes</text>
             <text class="mt-[6] text-[13] leading-[19px] text-theme-ink-muted">Signaux détectés automatiquement : stock, commandes, ventes et marges.</text>
         </column>
 
@@ -64,7 +64,7 @@ explicit `back` (see supplier-form.blade.php). --}}
             <column class="flex-1">
                 <native:select ref="alerts-type-filter" :value="$this->typeFilterValue()" :options="$this->typeFilterOptions()" @change="setTypeFilter" a11y-label="Type" />
             </column>
-            <pressable ref="alerts-unread-only" class="h-[42] px-3 items-center justify-center rounded-[10] border {{ $unreadOnly ? 'bg-theme-primary-soft border-theme-primary' : 'bg-theme-surface border-theme-outline' }}" @press="toggleUnreadOnly" a11y-label="Non lues seulement" a11y-hint="{{ $unreadOnly ? 'Activé' : 'Désactivé' }}">
+            <pressable ref="alerts-unread-only" class="h-[42] px-3 items-center justify-center rounded-full border {{ $unreadOnly ? 'bg-theme-primary-soft border-theme-primary' : 'bg-theme-surface border-theme-outline' }}" @press="toggleUnreadOnly" a11y-label="Non lues seulement" a11y-hint="{{ $unreadOnly ? 'Activé' : 'Désactivé' }}">
                 <text font="semibold" class="text-[13] {{ $unreadOnly ? 'text-theme-primary-fg' : 'text-theme-ink-muted' }}">Non lues seulement</text>
             </pressable>
         </row>
@@ -87,7 +87,7 @@ explicit `back` (see supplier-form.blade.php). --}}
         <column class="w-full gap-[10]">
             @forelse ($rows as $alert)
                 @php [$ios, $android] = $typeIcons[$alert['type']] ?? [Ios::BellCircle, AndroidOutlined::Notifications]; @endphp
-                <row ref="alert-{{ $alert['id'] }}" class="w-full gap-3 rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                <row ref="alert-{{ $alert['id'] }}" class="w-full gap-3 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                     <column ref="alert-{{ $alert['id'] }}-dot" class="h-[36] w-[36] items-center justify-center rounded-[11] bg-theme-{{ $alert['tone']['soft'] }}">
                         <native:icon :ios="$ios" :android="$android" :size="18" class="text-theme-{{ $alert['tone']['fg'] }}" />
                     </column>
@@ -141,7 +141,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                     <pressable ref="alerts-delete-cancel" class="flex-1 h-[50] items-center justify-center rounded-[14] border border-theme-outline bg-theme-surface" @press="cancelDeleteRead">
                         <text font="semibold" class="text-[15] text-theme-on-surface">Annuler</text>
                     </pressable>
-                    <pressable ref="alerts-delete-confirm" class="flex-1 h-[50] items-center justify-center rounded-[14] bg-theme-destructive" @press="deleteRead">
+                    <pressable ref="alerts-delete-confirm" class="flex-1 h-[50] items-center justify-center rounded-full bg-theme-destructive" @press="deleteRead">
                         <text font="semibold" class="text-[15] text-white">Supprimer</text>
                     </pressable>
                 </row>

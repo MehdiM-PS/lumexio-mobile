@@ -1,7 +1,7 @@
 @use('App\Icons\Ios')
 @use('App\Icons\AndroidOutlined')
 @php
-    $card = 'w-full rounded-[18] bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $cards = $this->cards();
     $openGoal = $this->openGoalDetails();
 @endphp
@@ -9,7 +9,7 @@
     <column class="w-full px-5 pt-2 pb-[96] gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
 
         @include('native.partials.sales-sections', ['active' => 'goals'])
 
@@ -76,7 +76,7 @@
         </column>
 
         @if ($viewIndex === 0 && $this->suggestionRows() !== [])
-            <column ref="goals-suggestions" class="w-full rounded-[18] border-theme-line-strong border-[1.5] p-4">
+            <column ref="goals-suggestions" class="w-full rounded-3xl border-theme-line-strong border-[1.5] p-4">
                 <row class="items-center gap-2">
                     <native:icon :ios="Ios::Sparkles" :android="AndroidOutlined::AutoAwesome" :size="16" class="text-theme-primary-fg" />
                     <text font="semibold" class="text-[15] text-theme-on-surface">Objectifs suggérés pour votre boutique</text>
@@ -87,7 +87,7 @@
                             <text font="semibold" class="text-sm text-theme-on-surface">{{ $suggestion['label'] }}</text>
                             <text class="text-xs text-theme-on-surface-variant">Niveau réaliste, calibré sur votre historique</text>
                         </column>
-                        <pressable ref="goals-suggestion-{{ $suggestion['metric'] }}" class="h-[36] px-[14] items-center justify-center rounded-[10] bg-theme-primary-soft" @press="createSuggested('{{ $suggestion['metric'] }}')">
+                        <pressable ref="goals-suggestion-{{ $suggestion['metric'] }}" class="h-[36] px-[14] items-center justify-center rounded-full bg-theme-primary-soft" @press="createSuggested('{{ $suggestion['metric'] }}')">
                             <text font="bold" class="text-[13] text-theme-primary-fg">Créer</text>
                         </pressable>
                     </row>
@@ -127,7 +127,7 @@
                             <pressable ref="goal-archive" class="flex-1 h-[48] items-center justify-center rounded-[14] border border-theme-outline bg-theme-surface" @press="archiveGoal">
                                 <text font="semibold" class="text-sm text-theme-ink-muted">Archiver</text>
                             </pressable>
-                            <pressable ref="goal-edit" class="flex-1 h-[48] items-center justify-center rounded-[14] bg-theme-primary" @press="editGoal">
+                            <pressable ref="goal-edit" class="flex-1 h-[48] items-center justify-center rounded-full bg-theme-primary" @press="editGoal">
                                 <text font="semibold" class="text-sm text-white">Modifier l'objectif</text>
                             </pressable>
                         </row>

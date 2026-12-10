@@ -5,7 +5,7 @@
     $status = $this->status();
     $daysLeft = $this->daysLeft();
     $isProduct = ($item['type'] ?? null) === 'product';
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $field = 'flex-1 py-3 px-[14] rounded-[10] border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
     $subtitle = collect([$item['category_name'] ?? null, $item['supplier_name'] ?? null])->filter()->implode(' · ');
 @endphp
@@ -22,7 +22,7 @@
         @endif
 
         <row class="w-full items-center gap-[14]">
-            <column class="h-[88] w-[88] items-center justify-center gap-1 rounded-[18] border border-theme-outline bg-theme-surface-variant" a11y-label="Photo du produit">
+            <column class="h-[88] w-[88] items-center justify-center gap-1 rounded-3xl border border-theme-outline bg-theme-surface-variant" a11y-label="Photo du produit">
                 <native:icon :ios="Ios::PhotoArtframe" :android="AndroidOutlined::Image" :size="26" class="text-theme-on-surface-variant" />
             </column>
             <column class="flex-1">
@@ -42,13 +42,13 @@
             </column>
         </row>
 
-        <column ref="item-days-left" class="w-full rounded-[18] bg-theme-{{ $status['soft'] }} p-4">
+        <column ref="item-days-left" class="w-full rounded-3xl bg-theme-{{ $status['soft'] }} p-4">
             <row class="w-full items-center justify-between">
                 <text font="semibold" class="text-xs uppercase tracking-wide text-theme-{{ $status['fg'] }}">Jours restants</text>
                 <text font="semibold" class="text-xs text-theme-{{ $status['fg'] }}">{{ $daysLeft['orderBy'] }}</text>
             </row>
             <row class="mt-[6] items-end gap-2">
-                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="text-[40] leading-none tracking-tight text-theme-{{ $status['fg'] }}">{{ $daysLeft['value'] }}</text>
+                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="text-[40] leading-none tracking-tight text-theme-{{ $status['fg'] }}">{{ $daysLeft['value'] }}</text>
                 <text font="semibold" class="text-base text-theme-{{ $status['fg'] }}">jours</text>
             </row>
             <row class="w-full h-[6] mt-3 rounded-full bg-theme-{{ $status['dot'] }}/15">
@@ -154,7 +154,7 @@
 
 <native:bottom-bar>
     <column class="w-full px-5 pt-[14] pb-2">
-        <pressable ref="item-new-supplier-order" class="w-full h-[54] items-center justify-center rounded-[14] bg-theme-primary shadow-sm" @press="newSupplierOrder">
+        <pressable ref="item-new-supplier-order" class="w-full h-[54] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="newSupplierOrder">
             <row class="items-center gap-2">
                 <native:icon :ios="Ios::TruckBox" :android="AndroidOutlined::LocalShipping" :size="20" class="text-white" />
                 <text font="semibold" class="text-base text-white">Nouvelle commande fournisseur</text>

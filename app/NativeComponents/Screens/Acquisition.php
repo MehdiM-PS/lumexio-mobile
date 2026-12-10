@@ -22,7 +22,7 @@ class Acquisition extends NativeComponent
 
     public const PERIODS = ['week' => '7 j', 'days30' => '30 j', 'month' => 'Ce mois', 'year' => 'Année'];
 
-    private const COLORS = ['#0D9488', '#3B82F6', '#D97706', '#8B5CF6', '#DB2777', '#65A30D', '#9CA3AF'];
+    private const COLORS = ['#6F8A14', '#1C86B8', '#E8553A', '#7B5FD0', '#D03F86', '#B8860B', '#9C9786'];
 
     /** Channels whose breakdown is by referring site rather than campaign. */
     private const REFERRER_GROUPED = ['referral', 'organic_social', 'organic_search', 'ai'];

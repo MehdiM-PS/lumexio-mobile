@@ -16,13 +16,13 @@
         @endif
 
         @if (count($shops) === 0 && ! $lastApiError)
-            <column ref="shops-empty" class="w-full items-center gap-3 rounded-2xl bg-theme-surface border border-theme-card-line px-5 py-10">
+            <column ref="shops-empty" class="w-full items-center gap-3 rounded-3xl bg-theme-surface border border-theme-card-line px-5 py-10">
                 <column class="h-[56] w-[56] items-center justify-center rounded-full bg-theme-surface-variant">
                     <native:icon :ios="Ios::Bag" :android="AndroidOutlined::ShoppingBag" :size="24" class="text-theme-on-surface-variant" />
                 </column>
                 <text font="semibold" class="text-base text-theme-on-surface">Aucune boutique</text>
                 <text class="text-center text-sm text-theme-ink-muted">Aucune boutique accessible avec ce compte.</text>
-                <pressable ref="shops-retry" class="h-[44] mt-1 px-5 items-center justify-center rounded-[10] bg-theme-primary" @press="retry">
+                <pressable ref="shops-retry" class="h-[44] mt-1 px-5 items-center justify-center rounded-full bg-theme-primary" @press="retry">
                     <text font="semibold" class="text-sm text-white">Réessayer</text>
                 </pressable>
             </column>
@@ -30,7 +30,7 @@
 
         <column class="w-full gap-3">
             @foreach ($shops as $shop)
-                <pressable ref="shop-{{ $shop['id'] }}" class="w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-4" @press="select('{{ $shop['id'] }}')">
+                <pressable ref="shop-{{ $shop['id'] }}" class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-4" @press="select('{{ $shop['id'] }}')">
                     <row class="w-full items-center gap-[14]">
                         <column class="h-[48] w-[48] items-center justify-center rounded-[14] bg-theme-primary">
                             <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="22" class="text-white" />

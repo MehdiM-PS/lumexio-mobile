@@ -9,7 +9,7 @@
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
 
         @include('native.partials.stock-sections', ['active' => 'restock'])
 
@@ -24,21 +24,21 @@
             <row class="w-full mt-3 gap-[10]">
                 <column class="{{ $tile }}">
                     <text class="text-[11] text-theme-on-surface-variant">Produits à commander</text>
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-[22] text-theme-on-surface">{{ $kpis['products'] }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-[22] text-theme-on-surface">{{ $kpis['products'] }}</text>
                 </column>
                 <column class="flex-1 rounded-[14] bg-theme-danger-soft p-3">
                     <text class="text-[11] text-theme-danger-fg">Urgents (rupture ou dépassés)</text>
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-[22] text-theme-danger-fg">{{ $kpis['urgent'] }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-[22] text-theme-danger-fg">{{ $kpis['urgent'] }}</text>
                 </column>
             </row>
             <row class="w-full mt-[10] gap-[10]">
                 <column class="{{ $tile }}">
                     <text class="text-[11] text-theme-on-surface-variant">Fournisseurs concernés</text>
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-[22] text-theme-on-surface">{{ $kpis['suppliers'] }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-[22] text-theme-on-surface">{{ $kpis['suppliers'] }}</text>
                 </column>
                 <column class="{{ $tile }}">
                     <text class="text-[11] text-theme-on-surface-variant">Valeur de commande estimée</text>
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-[22] text-theme-on-surface">{{ $kpis['value'] }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-[22] text-theme-on-surface">{{ $kpis['value'] }}</text>
                 </column>
             </row>
         </column>
@@ -64,7 +64,7 @@
         </column>
 
         @forelse ($this->groups() as $group)
-            <column ref="restock-group-{{ $group['key'] ?: 'none' }}" class="w-full rounded-[18] bg-theme-surface border border-theme-card-line shadow-sm">
+            <column ref="restock-group-{{ $group['key'] ?: 'none' }}" class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm">
                 <row class="w-full items-center gap-[10] rounded-[17] bg-theme-surface-variant px-[14] py-3">
                     <pressable ref="restock-group-toggle-{{ $group['key'] ?: 'none' }}" @press="toggleGroup('{{ $group['key'] }}')" a11y-label="{{ $group['allSelected'] ? 'Désélectionner' : 'Sélectionner' }} tous les produits de {{ $group['name'] }}">
                         @include('native.partials.checkbox', ['on' => $group['allSelected']])
@@ -101,7 +101,7 @@
             </column>
         @empty
             @if (! $lastApiError)
-                <column ref="restock-empty" class="w-full items-center rounded-2xl bg-theme-success-soft p-6 gap-2">
+                <column ref="restock-empty" class="w-full items-center rounded-3xl bg-theme-success-soft p-6 gap-2">
                     <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="20" class="text-theme-success-fg" />
                     <text font="semibold" class="text-center text-sm text-theme-success-fg">Aucun produit à réapprovisionner pour le moment.</text>
                 </column>
@@ -120,7 +120,7 @@
 @if ($suggestions !== [])
     <native:bottom-bar>
         <column class="w-full px-4 pb-2">
-            <row ref="restock-cart" class="w-full items-center gap-3 rounded-[20] bg-theme-on-surface py-3 pl-4 pr-3 shadow-lg">
+            <row ref="restock-cart" class="w-full items-center gap-3 rounded-3xl bg-theme-on-surface py-3 pl-4 pr-3 shadow-lg">
                 <column class="relative h-[44] w-[44]">
                     <column class="absolute left-0 bottom-0 h-[40] w-[40] items-center justify-center rounded-xl bg-theme-background/12">
                         <native:icon :ios="Ios::CartCircle" :android="AndroidOutlined::ShoppingCart" :size="20" class="text-theme-background" />
@@ -133,7 +133,7 @@
                     <text font="bold" class="text-sm text-theme-background">Panier de réappro</text>
                     <text class="text-xs text-theme-background/75">{{ $cart['count'] > 0 ? $cart['count'].' article(s) sélectionné(s) · '.$cart['value'].' prévus' : 'Sélectionnez des produits pour préparer une commande.' }}</text>
                 </column>
-                <pressable ref="restock-create" class="h-[40] px-[14] items-center justify-center rounded-xl bg-theme-primary {{ $cart['count'] > 0 ? '' : 'opacity-40' }}" @press="createOrders" a11y-label="Créer {{ $cart['orders'] > 1 ? $cart['orders'].' commandes' : 'la commande' }}">
+                <pressable ref="restock-create" class="h-[40] px-[14] items-center justify-center rounded-full bg-theme-primary {{ $cart['count'] > 0 ? '' : 'opacity-40' }}" @press="createOrders" a11y-label="Créer {{ $cart['orders'] > 1 ? $cart['orders'].' commandes' : 'la commande' }}">
                     <text font="bold" class="text-[13] text-white">Créer {{ $cart['orders'] > 1 ? $cart['orders'].' commandes' : 'la commande' }}</text>
                 </pressable>
             </row>

@@ -3,7 +3,7 @@
 @use('App\Support\Money')
 @use('App\NativeComponents\Screens\AbandonedCarts')
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $summary = $this->summary();
     $level = $this->level($summary['rate']);
     $weeks = $this->weeks();
@@ -14,7 +14,7 @@
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Ventes</text>
 
         @include('native.partials.sales-sections', ['active' => 'carts'])
 
@@ -32,7 +32,7 @@
             'height' => 34,
         ])
 
-        <column ref="carts-rate" class="w-full rounded-[20] bg-theme-surface border border-theme-card-line shadow-sm p-[18]">
+        <column ref="carts-rate" class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[18]">
             <row class="w-full items-center justify-between">
                 <text font="medium" class="text-xs uppercase tracking-wide text-theme-on-surface-variant">Taux d'abandon</text>
                 <row class="items-center gap-[5] rounded-md bg-theme-{{ $level['soft'] }} px-2 py-[2]">
@@ -41,7 +41,7 @@
                 </row>
             </row>
             <row class="w-full mt-2 items-end gap-4">
-                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="text-[44] leading-none tracking-tight text-theme-on-surface">{{ $summary['rate'] }} %</text>
+                <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="text-[44] leading-none tracking-tight text-theme-on-surface">{{ $summary['rate'] }} %</text>
                 <text class="pb-1 text-[13] text-theme-ink-muted">{{ $count($summary['abandoned']) }} paniers abandonnés</text>
             </row>
             <row class="w-full h-[10] mt-[14] gap-[2]">
@@ -143,7 +143,7 @@
             </column>
         @endif
 
-        <column ref="carts-recovery" class="w-full rounded-[20] bg-theme-hero p-[18]">
+        <column ref="carts-recovery" class="w-full rounded-3xl bg-theme-hero p-[18]">
             <text font="medium" class="text-xs uppercase tracking-wide text-white/80">Potentiel de récupération</text>
             <row class="mt-3 gap-[6]">
                 @foreach (AbandonedCarts::RECOVERY_RATES as $index => $rate)
@@ -152,11 +152,11 @@
                     </pressable>
                 @endforeach
             </row>
-            <text ref="carts-recovery-amount" font="bold" class="mt-[14] text-4xl tracking-tight text-white">+{{ Money::format($summary['lost'] * $recoveryRate / 100, 0) }}</text>
+            <text ref="carts-recovery-amount" font="display" class="mt-[14] text-4xl tracking-tight text-white">+{{ Money::format($summary['lost'] * $recoveryRate / 100, 0) }}</text>
             <text class="mt-[2] text-[13] text-white/85">soit {{ $count(round($summary['abandoned'] * $recoveryRate / 100)) }} commandes récupérées sur la période</text>
         </column>
 
-        <column ref="carts-actions" class="w-full rounded-2xl bg-theme-primary-soft p-4">
+        <column ref="carts-actions" class="w-full rounded-3xl bg-theme-primary-soft p-4">
             <row class="items-center gap-2">
                 <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="16" class="text-theme-primary-fg" />
                 <text font="semibold" class="text-base text-theme-primary-fg">Actions recommandées</text>

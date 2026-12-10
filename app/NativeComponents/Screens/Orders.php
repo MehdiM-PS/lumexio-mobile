@@ -38,7 +38,7 @@ class Orders extends NativeComponent
         'pending_payment' => ['chip' => null, 'label' => 'En attente', 'soft' => 'warning-soft', 'fg' => 'warning-fg', 'dot' => 'warning'],
     ];
 
-    public const BREAKDOWN_COLORS = ['#0D9488', '#3B82F6', '#D97706', '#8B5CF6', '#9CA3AF'];
+    public const BREAKDOWN_COLORS = ['#6F8A14', '#1C86B8', '#E8553A', '#7B5FD0', '#9C9786'];
 
     /** Orders aggregated per period: 5 pages of 100. */
     private const MAX_PAGES = 5;

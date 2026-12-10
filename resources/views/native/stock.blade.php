@@ -9,8 +9,8 @@
         @include('native.partials.tab-header')
 
         <row class="w-full items-end justify-between gap-3">
-            <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
-            <pressable ref="stock-new-supplier-order" class="h-[40] px-[14] items-center justify-center rounded-[10] bg-theme-primary shadow-sm" @press="newSupplierOrder" a11y-label="Commande fournisseur">
+            <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
+            <pressable ref="stock-new-supplier-order" class="h-[40] px-[14] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="newSupplierOrder" a11y-label="Commande fournisseur">
                 <row class="items-center gap-[6]">
                     <native:icon :ios="Ios::Plus" :android="AndroidOutlined::Add" :size="16" class="text-white" />
                     <text font="semibold" class="text-[13] text-white">Commande fournisseur</text>
@@ -35,7 +35,7 @@
                             <column class="h-[8] w-[8] rounded-full bg-theme-{{ $status['dot'] }}" />
                             <text font="medium" class="text-xs text-theme-ink-muted" :max-lines="1">{{ $status['label'] }}</text>
                         </row>
-                        <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-[6] text-2xl text-theme-{{ $status['fg'] }}">{{ number_format($counts[$key], 0, ',', ' ') }}</text>
+                        <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-[6] text-2xl text-theme-{{ $status['fg'] }}">{{ number_format($counts[$key], 0, ',', ' ') }}</text>
                     </pressable>
                 @endforeach
             </row>
@@ -66,7 +66,7 @@
 
         <column class="w-full gap-[10]">
             @forelse ($this->rows() as $row)
-                <pressable ref="stock-item-{{ $row['type'] }}-{{ $row['id'] }}" class="w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]" @press="openItem('{{ $row['type'] }}', {{ $row['id'] }})">
+                <pressable ref="stock-item-{{ $row['type'] }}-{{ $row['id'] }}" class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]" @press="openItem('{{ $row['type'] }}', {{ $row['id'] }})">
                     <row class="w-full items-start gap-3">
                         <column class="h-[44] w-[44] items-center justify-center rounded-xl bg-theme-{{ $row['thumb'] }}">
                             <text font="bold" class="text-[13] text-theme-ink-muted">{{ $row['initials'] }}</text>
@@ -123,7 +123,7 @@
                 </pressable>
             @empty
                 @if (! $lastApiError)
-                    <column ref="stock-empty" class="w-full items-center rounded-2xl border-theme-line-strong border-[1.5] p-8">
+                    <column ref="stock-empty" class="w-full items-center rounded-3xl border-theme-line-strong border-[1.5] p-8">
                         <text class="text-center text-sm text-theme-ink-muted">Aucun produit ne correspond à ces filtres.</text>
                     </column>
                 @endif
@@ -159,7 +159,7 @@
                         @include('native.partials.switch', ['on' => $includeInactive])
                     </row>
                 </pressable>
-                <pressable ref="stock-filters-apply" class="w-full h-[50] items-center justify-center rounded-[14] bg-theme-primary" @press="closeFilters">
+                <pressable ref="stock-filters-apply" class="w-full h-[50] items-center justify-center rounded-full bg-theme-primary" @press="closeFilters">
                     <text font="semibold" class="text-[15] text-white">Appliquer</text>
                 </pressable>
             </column>

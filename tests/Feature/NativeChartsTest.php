@@ -130,24 +130,24 @@ it('takes its default palette and chrome colors from the app theme', function ()
     // resolved tokens (config/native-ui.php).
     $config = configFromDocument(ChartDocument::make(['series' => [['data' => [1]]]])->render());
 
-    expect($config['palette'][0])->toBe('#2D5D5A');
-    expect($config['palette'][1])->toBe('#D97706');
-    expect($config['colors']['grid'])->toBe('#E5E3DE');
+    expect($config['palette'][0])->toBe('#6F8A14');
+    expect($config['palette'][1])->toBe('#FF6B4A');
+    expect($config['colors']['grid'])->toBe('#E2DCCD');
 });
 
 it('resolves theme:<token> colors and flips alpha tokens back to CSS order', function () {
     // theme() returns alpha-bearing tokens in the native wire order
     // (#AARRGGBB). A browser reads that as #RRGGBBAA, so a `theme:` reference
     // has to come out flipped back to CSS order.
-    expect(theme('card-line'))->toBe('#B3E5E3DE');
+    expect(theme('band'))->toBe('#1FFF6B4A');
 
     $config = configFromDocument(ChartDocument::make([
-        'series' => [['data' => [1], 'color' => 'theme:card-line']],
+        'series' => [['data' => [1], 'color' => 'theme:band']],
         'palette' => ['theme:primary'],
     ])->render());
 
-    expect($config['series'][0]['color'])->toBe('#E5E3DEB3')
-        ->and($config['palette'][0])->toBe('#2D5D5A');
+    expect($config['series'][0]['color'])->toBe('#FF6B4A1F')
+        ->and($config['palette'][0])->toBe('#17170F');
 });
 
 it('leaves a caller-supplied alpha color in the CSS order it was authored in', function () {

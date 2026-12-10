@@ -14,7 +14,7 @@
             </row>
         @endif
 
-        <column class="w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-4">
+        <column class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-4">
             <text font="semibold" class="text-base text-theme-on-surface">Changer le mot de passe</text>
             <column class="w-full mt-[14] gap-[14]">
                 <column class="w-full gap-[6]">
@@ -29,7 +29,7 @@
                     <text font="medium" class="{{ $label }}">Confirmer le nouveau mot de passe</text>
                     <native:bare-text-input ref="profile-new-password-confirmation-input" native:model="newPasswordConfirmationInput" secure a11y-label="Confirmer le nouveau mot de passe" class="{{ $field }}" />
                 </column>
-                <pressable ref="profile-change-password-button" class="w-full h-[48] items-center justify-center rounded-xl bg-theme-primary shadow-sm" @press="changePassword">
+                <pressable ref="profile-change-password-button" class="w-full h-[48] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="changePassword">
                     @if ($savingPassword)
                         <activity-indicator size="small" color="white" />
                     @else

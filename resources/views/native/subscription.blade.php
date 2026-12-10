@@ -2,7 +2,7 @@
 @use('App\Icons\AndroidOutlined')
 @php
     $hero = $this->hero();
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
 @endphp
 {{-- Pushed from the account sheet into a fresh native_root_stack, hence
 the explicit `back` (see supplier-form.blade.php). --}}
@@ -11,7 +11,7 @@ the explicit `back` (see supplier-form.blade.php). --}}
 <scroll-view fill>
     <column class="w-full px-5 pt-3 pb-10 gap-4">
         <column class="w-full">
-            <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Abonnement</text>
+            <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Abonnement</text>
             <text class="mt-1 text-[13] text-theme-ink-muted">Statut, plan, utilisation et factures.</text>
         </column>
 
@@ -21,7 +21,7 @@ the explicit `back` (see supplier-form.blade.php). --}}
             </row>
         @endif
 
-        <column ref="subscription-hero" class="w-full rounded-[22] p-5 shadow-sm {{ $hero['locked'] ? 'bg-theme-danger-soft' : 'bg-theme-hero' }}">
+        <column ref="subscription-hero" class="w-full rounded-[28] p-5 shadow-sm {{ $hero['locked'] ? 'bg-theme-danger-soft' : 'bg-theme-hero' }}">
             <row class="w-full items-center justify-between">
                 <row class="items-center gap-2">
                     <column class="h-[30] w-[30] items-center justify-center rounded-[9] {{ $hero['locked'] ? 'bg-theme-destructive/12' : 'bg-white/16' }}">
@@ -34,7 +34,7 @@ the explicit `back` (see supplier-form.blade.php). --}}
                     <text font="bold" class="text-xs {{ $hero['locked'] ? 'text-white' : ($hero['pill'] === 'Essai' ? 'text-[#78350F]' : 'text-[#264E4C]') }}">{{ $hero['pill'] }}</text>
                 </row>
             </row>
-            <text ref="subscription-title" font="bold" class="mt-[18] text-[26] tracking-tight {{ $hero['locked'] ? 'text-theme-danger-fg' : 'text-white' }}">{{ $hero['title'] }}</text>
+            <text ref="subscription-title" font="display" class="mt-[18] text-[26] tracking-tight {{ $hero['locked'] ? 'text-theme-danger-fg' : 'text-white' }}">{{ $hero['title'] }}</text>
             <text class="mt-1 text-sm {{ $hero['locked'] ? 'text-theme-danger-fg' : 'text-white/85' }}">{{ $hero['subtitle'] }}</text>
             @if ($hero['trialPercent'] !== null)
                 <row class="w-full h-[6] mt-[14] rounded-full bg-white/20">

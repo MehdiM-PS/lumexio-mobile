@@ -1,12 +1,12 @@
 @php
-    $card = 'w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm';
+    $card = 'w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm';
     $chart = $depletion['aggregate_chart'] ?? ['labels' => [], 'quantity' => [], 'sold' => []];
 @endphp
 <refreshable fill @refresh="refresh">
     <column class="w-full px-5 pt-2 pb-6 gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
 
         @include('native.partials.stock-sections', ['active' => 'trends'])
 
@@ -21,7 +21,7 @@
                 @foreach ($kpiRow as $kpi)
                     <column class="flex-1 rounded-[14] bg-theme-surface border border-theme-card-line shadow-sm p-3">
                         <text class="text-[11] text-theme-on-surface-variant">{{ $kpi['label'] }}</text>
-                        <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-[22] text-theme-{{ $kpi['tone'] }}">{{ $kpi['value'] }}</text>
+                        <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-[22] text-theme-{{ $kpi['tone'] }}">{{ $kpi['value'] }}</text>
                     </column>
                 @endforeach
             </row>

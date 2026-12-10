@@ -9,7 +9,7 @@
     <column class="w-full px-5 pt-2 pb-[96] gap-4">
         @include('native.partials.tab-header')
 
-        <text font="bold" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
+        <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
 
         @include('native.partials.stock-sections', ['active' => 'supplier-orders'])
 
@@ -23,21 +23,21 @@
             <row class="w-full gap-[10]">
                 <column class="{{ $tile }}">
                     <text class="text-[11] text-theme-on-surface-variant">Total commandes</text>
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-[22] text-theme-on-surface">{{ $stats['total'] ?? 0 }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-[22] text-theme-on-surface">{{ $stats['total'] ?? 0 }}</text>
                 </column>
                 <column class="{{ $tile }}">
                     <text class="text-[11] text-theme-on-surface-variant">En attente</text>
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-[22] text-theme-warning-fg">{{ $stats['pending'] ?? 0 }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-[22] text-theme-warning-fg">{{ $stats['pending'] ?? 0 }}</text>
                 </column>
             </row>
             <row class="w-full gap-[10]">
                 <column class="{{ $tile }}">
                     <text class="text-[11] text-theme-on-surface-variant">Valeur en cours</text>
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-[22] text-theme-on-surface">{{ Money::format($stats['pending_value'] ?? 0, 0) }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-[22] text-theme-on-surface">{{ Money::format($stats['pending_value'] ?? 0, 0) }}</text>
                 </column>
                 <column class="{{ $tile }}">
                     <text class="text-[11] text-theme-on-surface-variant">Reçues ce mois</text>
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="bold" class="mt-1 text-[22] text-theme-success-fg">{{ $stats['received_month'] ?? 0 }}</text>
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="mt-1 text-[22] text-theme-success-fg">{{ $stats['received_month'] ?? 0 }}</text>
                 </column>
             </row>
         </column>
@@ -78,7 +78,7 @@
 
         <column class="w-full gap-[10]">
             @forelse ($this->cards() as $order)
-                <pressable ref="supplier-order-{{ $order['id'] }}" class="w-full rounded-2xl bg-theme-surface border border-theme-card-line shadow-sm p-[14] {{ $order['cancelled'] ? 'opacity-65' : '' }}" @press="openOrder('{{ $order['id'] }}')">
+                <pressable ref="supplier-order-{{ $order['id'] }}" class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14] {{ $order['cancelled'] ? 'opacity-65' : '' }}" @press="openOrder('{{ $order['id'] }}')">
                     <row class="w-full items-start justify-between gap-[10]">
                         <column class="flex-1 gap-[2]">
                             <text font="bold" class="text-[15] text-theme-on-surface" :max-lines="1">{{ $order['name'] }}</text>
@@ -104,7 +104,7 @@
                 </pressable>
             @empty
                 @if (! $lastApiError)
-                    <column ref="supplier-orders-empty" class="w-full items-center rounded-2xl border-theme-line-strong border-[1.5] px-5 py-8">
+                    <column ref="supplier-orders-empty" class="w-full items-center rounded-3xl border-theme-line-strong border-[1.5] px-5 py-8">
                         <text class="text-center text-sm text-theme-ink-muted">Aucune commande ne correspond à ces filtres.</text>
                     </column>
                 @endif

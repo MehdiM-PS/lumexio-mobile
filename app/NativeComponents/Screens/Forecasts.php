@@ -32,7 +32,7 @@ class Forecasts extends NativeComponent
 
     private const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
-    private const EVENT_COLORS = ['#D97706', 'theme:primary', '#3B82F6', '#DB2777', '#8B5CF6'];
+    private const EVENT_COLORS = ['#E8553A', 'theme:primary', '#1C86B8', '#D03F86', '#7B5FD0'];
 
     public array $historical = [];
 

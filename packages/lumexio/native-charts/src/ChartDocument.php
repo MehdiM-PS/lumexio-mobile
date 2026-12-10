@@ -236,7 +236,7 @@ final class ChartDocument
         }
 
         return array_map(self::cssColor(...), [
-            (string) theme('primary', self::FALLBACK_PALETTE[0]),
+            (string) theme('chart', theme('primary', self::FALLBACK_PALETTE[0])),
             (string) theme('accent', self::FALLBACK_PALETTE[1]),
             (string) theme('success', self::FALLBACK_PALETTE[2]),
             (string) theme('destructive', self::FALLBACK_PALETTE[3]),
