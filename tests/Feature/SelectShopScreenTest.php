@@ -151,3 +151,20 @@ it('refetches shops on pull-to-refresh', function () {
         ->assertSee('Nouvelle Boutique')
         ->assertDontSee('Autre Boutique');
 });
+
+it('remembers the selected shop currency and the member page permissions', function () {
+    Http::fake(['*/shops' => Http::response(['shops' => [
+        ['id' => 'shop-1', 'name' => 'UK Shop', 'domain' => 'uk.com', 'currency' => 'GBP', 'permissions' => ['revenue' => 'none', 'stock' => 'read', 'alerts' => 'edit']],
+    ]], 200)]);
+
+    Native::test(SelectShop::class)->assertReplacedWith('/dashboard');
+
+    $state = LocalState::current()->fresh();
+
+    expect($state->shop_currency)->toBe('GBP')
+        ->and($state->canRead('revenue'))->toBeFalse()
+        ->and($state->canRead('stock'))->toBeTrue()
+        ->and($state->canEdit('stock'))->toBeFalse()
+        ->and($state->canEdit('alerts'))->toBeTrue()
+        ->and($state->canRead('goals'))->toBeTrue();
+});

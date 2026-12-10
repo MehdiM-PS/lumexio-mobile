@@ -2,10 +2,12 @@
 
 use App\NativeComponents\Screens\Alerts;
 use Illuminate\Support\Facades\Http;
-use Native\Mobile\Events\Alert\ButtonPressed;
 use Native\Mobile\Testing\Native;
 
-function fakeAlertsScreenEndpoints(array $alerts = [], ?array $stats = null, ?string $error = null): void
+/**
+ * @param  array<string, list<array<string, mixed>>>  $levels
+ */
+function fakeAlertsScreenEndpoints(array $levels = [], ?array $stats = null, ?string $error = null): void
 {
     if ($error !== null) {
         Http::fake(['*/alerts*' => Http::response(['message' => $error], 500)]);
@@ -14,298 +16,178 @@ function fakeAlertsScreenEndpoints(array $alerts = [], ?array $stats = null, ?st
     }
 
     Http::fake([
-        '*/alerts/*/read' => Http::response(['message' => 'Alerte marquée comme lue'], 200),
-        '*/alerts/read-all' => Http::response(['message' => 'Alertes marquées comme lues', 'count' => count($alerts)], 200),
-        '*/alerts/delete-read' => Http::response(['message' => 'Alertes lues supprimées', 'count' => 1], 200),
-        '*/alerts/stats*' => Http::response(['stats' => $stats ?? ['total' => count($alerts), 'unread' => 0, 'critical_unread' => 0, 'today' => 0]], 200),
-        '*/alerts*' => Http::response(['alerts' => $alerts, 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => count($alerts)]], 200),
+        '*/alerts/*/dismiss' => Http::response(['message' => 'Alerte ignorée'], 200),
+        '*/alerts/*/snooze' => Http::response(['message' => 'Alerte mise en pause', 'snoozed_until' => now()->addDays(7)->toIso8601String()], 200),
+        '*/alerts/stats*' => Http::response(['stats' => $stats ?? ['incident' => 0, 'action' => 0, 'signal' => 0, 'total' => 0]], 200),
+        '*/alerts*' => Http::response(['levels' => array_merge(['incident' => [], 'action' => [], 'signal' => []], $levels)], 200),
     ]);
 }
 
-function sampleAlert(array $overrides = []): array
+function isAlertsListRequest($request): bool
+{
+    return preg_match('#/alerts(\?|$)#', (string) $request->url()) === 1;
+}
+
+function sampleAlertItem(array $overrides = []): array
 {
     return array_merge([
-        'id' => 1,
-        'type' => 'sales_drop',
-        'type_label' => 'Baisse des ventes',
-        'type_icon' => 'trending.down',
-        'severity' => 'critical',
-        'severity_color' => '#ef4444',
-        'title' => 'Chute de revenus',
-        'message' => 'Le CA a chuté de 30% cette semaine.',
-        'is_read' => false,
-        'is_sent' => true,
-        'sent_at' => now()->toIso8601String(),
-        'data' => [],
-        'created_at' => now()->toIso8601String(),
+        'id' => 11,
+        'type' => 'order_stuck',
+        'level' => 'action',
+        'title' => 'La commande #1042 est bloquée depuis 5 jours',
+        'label' => 'Commande #1042',
+        'impact_amount' => 89.9,
+        'impact_formatted' => '90 €',
+        'currency' => 'EUR',
+        'action_url' => 'https://lumexio.tech/orders?order=1042',
+        'opened_at' => now()->subDays(5)->toIso8601String(),
+        'dismissible' => true,
     ], $overrides);
 }
 
-it('shows the stat tiles', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()], stats: ['total' => 4, 'unread' => 2, 'critical_unread' => 1, 'today' => 1]);
+function sampleAlertGroup(array $overrides = []): array
+{
+    return array_merge([
+        'type' => 'order_stuck',
+        'level' => 'action',
+        'label' => 'Commande bloquée',
+        'icon' => 'clock',
+        'shop' => ['public_id' => 'shop-uuid', 'name' => 'Ma Boutique'],
+        'count' => 1,
+        'impact_amount' => 89.9,
+        'impact_formatted' => '90 €',
+        'currency' => 'EUR',
+        'muted' => false,
+        'items' => [sampleAlertItem()],
+    ], $overrides);
+}
+
+it('shows the item counts per level', function () {
+    fakeAlertsScreenEndpoints(levels: ['action' => [sampleAlertGroup()]], stats: ['incident' => 2, 'action' => 5, 'signal' => 1, 'total' => 8]);
 
     Native::test(Alerts::class)
-        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-total' && ($n['props']['text'] ?? null) === '4')
-        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-unread' && ($n['props']['text'] ?? null) === '2')
-        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-critical' && ($n['props']['text'] ?? null) === '1')
-        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-today' && ($n['props']['text'] ?? null) === '1');
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-total' && ($n['props']['text'] ?? null) === '8')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-incident' && ($n['props']['text'] ?? null) === '2')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-action' && ($n['props']['text'] ?? null) === '5')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-signal' && ($n['props']['text'] ?? null) === '1');
 });
 
-it('filters by severity using the real chip binding', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
+it('lists each group under its level with its label, count, shop and items', function () {
+    fakeAlertsScreenEndpoints(levels: [
+        'incident' => [sampleAlertGroup(['type' => 'sync_failure', 'level' => 'incident', 'label' => 'Échec de synchronisation', 'impact_amount' => null, 'impact_formatted' => null, 'items' => [sampleAlertItem(['id' => 21, 'label' => 'Synchronisation des commandes', 'impact_amount' => null, 'impact_formatted' => null])]])],
+        'action' => [sampleAlertGroup()],
+    ]);
+
+    Native::test(Alerts::class)
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-level-section-incident')
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-level-section-action')
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-level-section-signal')
+        ->assertSee('Échec de synchronisation')
+        ->assertSee('Commande bloquée')
+        ->assertSee('Ma Boutique')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-11-label' && str_contains($n['props']['text'] ?? '', 'Commande #1042 · 90 €'))
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-21-label' && trim($n['props']['text'] ?? '') === 'Synchronisation des commandes');
+});
+
+it('shows only the chosen level when a level chip is tapped', function () {
+    fakeAlertsScreenEndpoints(levels: [
+        'incident' => [sampleAlertGroup(['type' => 'sync_failure', 'level' => 'incident', 'label' => 'Échec de synchronisation'])],
+        'action' => [sampleAlertGroup()],
+    ]);
 
     $screen = Native::test(Alerts::class)
-        ->assertElement('chip', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-severity-critical' && ($n['props']['on_change'] ?? null) === callbackIdFor("setSeverityFilter('critical')"));
+        ->assertElement('chip', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-level-incident' && ($n['props']['on_change'] ?? null) === callbackIdFor("setLevelFilter('incident')"));
 
-    $screen->call('setSeverityFilter', 'critical');
+    $screen->call('setLevelFilter', 'incident')
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-level-section-incident')
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-level-section-action');
 
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/alerts?')
-        && ! str_contains((string) $request->url(), '/stats')
-        && ($request['severity'] ?? null) === 'critical');
+    $screen->call('setLevelFilter', null)
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-level-section-action');
 });
 
-it('filters by type using the real select binding', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
+it('says how many more items a group holds than it lists', function () {
+    fakeAlertsScreenEndpoints(levels: ['action' => [sampleAlertGroup(['count' => 13])]]);
+
+    Native::test(Alerts::class)->assertSee('+ 12 autres');
+});
+
+it('marks a group the member muted', function () {
+    fakeAlertsScreenEndpoints(levels: ['action' => [sampleAlertGroup(['muted' => true])]]);
+
+    Native::test(Alerts::class)
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-group-order_stuck-muted');
+});
+
+it('snoozes an item for 7 days and refetches', function () {
+    fakeAlertsScreenEndpoints(levels: ['action' => [sampleAlertGroup()]]);
 
     $screen = Native::test(Alerts::class)
-        ->assertElement('select', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-type-filter' && ($n['props']['on_change'] ?? null) === callbackIdFor('setTypeFilter'));
+        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-11-snooze' && ($n['props']['on_press'] ?? null) === callbackIdFor('snooze(11)'));
 
-    $screen->select('alerts-type-filter', 'Baisse des ventes');
+    $screen->call('snooze', 11);
 
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/alerts?')
-        && ! str_contains((string) $request->url(), '/stats')
-        && ($request['type'] ?? null) === 'sales_drop');
+    Http::assertSent(fn ($request) => $request->method() === 'POST'
+        && str_ends_with((string) $request->url(), '/alerts/11/snooze')
+        && now()->addDays(6)->lt($request['until'])
+        && now()->addDays(8)->gt($request['until']));
+    expect(Http::recorded(fn ($request) => $request->method() === 'GET' && isAlertsListRequest($request)))->toHaveCount(2);
 });
 
-it('resets the type filter when "Tous les types" is selected', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
-
-    $screen = Native::test(Alerts::class);
-    $screen->select('alerts-type-filter', 'Baisse des ventes');
-    $screen->select('alerts-type-filter', 'Tous les types');
-
-    expect($screen->get('typeFilter'))->toBeNull();
-
-    // Http::assertSent() matches ANY recorded request, and the initial mount
-    // fetch already carries no `type` key — so a plain assertSent() here
-    // would pass even if the reset never re-fetched. Http::recorded() lets
-    // us isolate the LAST /alerts list request (post-reset) specifically.
-    $lastListRequest = Http::recorded(fn ($request) => str_contains((string) $request->url(), '/alerts?')
-        && ! str_contains((string) $request->url(), '/stats'))->last()[0];
-
-    expect($lastListRequest['type'] ?? null)->toBeNull();
-});
-
-// StockAlertsTabTest carries two tests for its equivalent chip (binding +
-// behavior) precisely because a chip's `@press` silently binds nothing —
-// only `@change`/`on_change` works — and because the unreadOnly ->
-// is_read=false inversion is easy to get backwards silently. Same shape
-// here, so the same coverage.
-it('wires the unread-only chip to on_change on toggleUnreadOnly', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
-
-    Native::test(Alerts::class)
-        ->assertElement('chip', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-unread-only'
-            && ($n['props']['on_change'] ?? null) === callbackIdFor('toggleUnreadOnly'));
-});
-
-it('requests unread-only alerts when the chip is tapped', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
-
-    Native::test(Alerts::class)->toggle('alerts-unread-only', true);
-
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/alerts?')
-        && ! str_contains((string) $request->url(), '/stats')
-        && ($request['is_read'] ?? null) === false);
-});
-
-// The "Toutes" reset chip bakes a literal `null` into the expression
-// (`setSeverityFilter(null)`), a different CallbackRegistry::parse() path
-// than the string-literal case already covered above. If that literal were
-// ever decoded as the STRING "null" instead of PHP null, array_filter()'s
-// `!== null` guard in refresh() would keep it and every reset would send
-// severity=null to the API instead of omitting the param. Asserting on the
-// resulting component state (not just that a request fired) is what would
-// catch that regression.
-it('clears the severity filter via the real "Toutes" chip binding', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
-
-    $screen = Native::test(Alerts::class);
-    $screen->call('setSeverityFilter', 'critical');
-    expect($screen->get('severityFilter'))->toBe('critical');
-
-    $screen->toggle('alerts-severity-all', true);
-    expect($screen->get('severityFilter'))->toBeNull();
-
-    $lastListRequest = Http::recorded(fn ($request) => str_contains((string) $request->url(), '/alerts?')
-        && ! str_contains((string) $request->url(), '/stats'))->last()[0];
-
-    expect($lastListRequest['severity'] ?? null)->toBeNull();
-});
-
-it('marks a single alert as read via the real button binding', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert(['id' => 5])]);
+it('dismisses an item and refetches', function () {
+    fakeAlertsScreenEndpoints(levels: ['action' => [sampleAlertGroup()]]);
 
     $screen = Native::test(Alerts::class)
-        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-5-mark-read' && ($n['props']['on_press'] ?? null) === callbackIdFor('markAsRead(5)'));
+        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-11-dismiss' && ($n['props']['on_press'] ?? null) === callbackIdFor('dismiss(11)'));
 
-    $screen->call('markAsRead', 5);
+    $screen->call('dismiss', 11);
 
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/alerts/5/read'));
-    expect($screen->get('alerts')[0]['is_read'])->toBeTrue();
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with((string) $request->url(), '/alerts/11/dismiss'));
+    expect(Http::recorded(fn ($request) => $request->method() === 'GET' && isAlertsListRequest($request)))->toHaveCount(2);
 });
 
-it('does not show the mark-read button for an already-read alert', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert(['id' => 1, 'is_read' => true])]);
+it('hides the snooze and dismiss buttons on items the member cannot manage', function () {
+    fakeAlertsScreenEndpoints(levels: ['action' => [sampleAlertGroup(['items' => [sampleAlertItem(['dismissible' => false])]])]]);
 
     Native::test(Alerts::class)
-        ->assertMissingElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-1-mark-read')
-        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-1-title');
+        ->assertMissingElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-11-snooze')
+        ->assertMissingElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'alert-11-dismiss');
 });
 
-it('marks all alerts as read via the real button binding', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
+it('shows the estimated impact of the open alerts', function () {
+    fakeAlertsScreenEndpoints(levels: ['action' => [sampleAlertGroup(['impact_amount' => 1200.0])]]);
 
     Native::test(Alerts::class)
-        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-mark-all-read' && ($n['props']['on_press'] ?? null) === callbackIdFor('markAllAsRead'))
-        ->call('markAllAsRead');
-
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/alerts/read-all'));
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-total-impact' && str_contains($n['props']['text'] ?? '', '1 200 €'));
 });
 
-// A read-all count of requests, not just "was /alerts/read-all sent": the
-// mutation "delete `$this->refresh()` from markAllAsRead()" left every
-// pre-existing test in this file green (the POST itself was still
-// asserted), because none of them checked that a follow-up GET actually
-// happened. Counting recorded /alerts and /alerts/stats requests before vs.
-// after — rather than a bare assertSent(), which the mount request alone
-// would already satisfy — is what a missing refresh() call would break.
-//
-// Mutation-tested by hand: commenting out `$this->refresh();` inside
-// markAllAsRead() turns this test red (counts stay at 1/1); restoring it
-// turns the test green again.
-it('refetches the alerts list and stats after marking all as read', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
-
-    $screen = Native::test(Alerts::class);
-
-    $listCount = fn () => Http::recorded(fn ($request) => str_contains((string) $request->url(), '/alerts?')
-        && ! str_contains((string) $request->url(), '/stats'))->count();
-    $statsCount = fn () => Http::recorded(fn ($request) => str_contains((string) $request->url(), '/alerts/stats'))->count();
-
-    expect($listCount())->toBe(1);
-    expect($statsCount())->toBe(1);
-
-    $screen->call('markAllAsRead');
-
-    expect($listCount())->toBe(2);
-    expect($statsCount())->toBe(2);
-});
-
-it('shows the delete-read button bound to the confirmation prompt, not the deletion itself', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert(['is_read' => true])]);
+it('shows an empty state when nothing is open', function () {
+    fakeAlertsScreenEndpoints();
 
     Native::test(Alerts::class)
-        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-delete-read'
-            && ($n['props']['on_press'] ?? null) === callbackIdFor('confirmDeleteRead'));
-});
-
-// Finding: deleteRead() is a hard, irreversible delete of every read alert
-// for the shop (web gates the same action behind wire:confirm), so a single
-// mis-tap on the button must never call the API directly. confirmDeleteRead()
-// — the button's real binding, asserted above — must show a native
-// destructive-style confirmation and only invoke deleteRead() from the
-// confirming button's callback.
-it('shows a native confirmation dialog before deleting read alerts, and does not delete on the bare press', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert(['is_read' => true])]);
-
-    $screen = Native::test(Alerts::class)->call('confirmDeleteRead');
-
-    $screen->assertNativeCalled('Dialog.Alert', fn (array $params): bool => ($params['title'] ?? null) === 'Supprimer les alertes lues'
-        && collect($params['buttons'] ?? [])->contains(fn ($b) => is_array($b) && ($b['label'] ?? null) === 'Supprimer' && ($b['style'] ?? null) === 'destructive'));
-
-    $screen->assertAwaitingNativeEvent(ButtonPressed::class);
-
-    Http::assertNotSent(fn ($request) => str_contains((string) $request->url(), '/alerts/delete-read'));
-});
-
-it('deletes read alerts only after the destructive button is confirmed', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert(['is_read' => true])]);
-
-    $screen = Native::test(Alerts::class)->call('confirmDeleteRead');
-
-    $screen->emitNative(ButtonPressed::class, ['index' => 1, 'label' => 'Supprimer']);
-
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/alerts/delete-read'));
-});
-
-it('does not delete read alerts when the confirmation is cancelled', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert(['is_read' => true])]);
-
-    $screen = Native::test(Alerts::class)->call('confirmDeleteRead');
-
-    $screen->emitNative(ButtonPressed::class, ['index' => 0, 'label' => 'Annuler']);
-
-    Http::assertNotSent(fn ($request) => str_contains((string) $request->url(), '/alerts/delete-read'));
-});
-
-// Same refetch-coverage gap as markAllAsRead() above, mutation-tested the
-// same way: commenting out `$this->refresh();` inside deleteRead() turns
-// this red (counts stay at 1/1); restoring it turns it green. Calls
-// deleteRead() directly (bypassing the confirmation dialog, which has its
-// own dedicated tests above) since this test is specifically about the
-// deletion action's own post-success refetch, not about the confirm gate.
-it('refetches the alerts list and stats after deleting read alerts', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert(['is_read' => true])]);
-
-    $screen = Native::test(Alerts::class);
-
-    $listCount = fn () => Http::recorded(fn ($request) => str_contains((string) $request->url(), '/alerts?')
-        && ! str_contains((string) $request->url(), '/stats'))->count();
-    $statsCount = fn () => Http::recorded(fn ($request) => str_contains((string) $request->url(), '/alerts/stats'))->count();
-
-    expect($listCount())->toBe(1);
-    expect($statsCount())->toBe(1);
-
-    $screen->call('deleteRead');
-
-    expect($listCount())->toBe(2);
-    expect($statsCount())->toBe(2);
-});
-
-it('shows an empty state when there are no alerts', function () {
-    fakeAlertsScreenEndpoints(alerts: []);
-
-    Native::test(Alerts::class)
-        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-empty');
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-empty')
+        ->assertSee('Rien à traiter, tout tourne');
 });
 
 it('shows a generic error instead of crashing on failure', function () {
-    fakeAlertsScreenEndpoints(error: 'boom');
+    fakeAlertsScreenEndpoints(error: 'Erreur serveur');
 
     Native::test(Alerts::class)
-        ->assertElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-error');
+        ->assertElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-error')
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-empty');
 });
 
-// Bug-shape check mirroring StockAlertsTabTest's own regression test: the
-// refreshable wrapper must be the OUTERMOST element (wrapping stats,
-// filters, actions AND the list), not just wrapped around the list, or the
-// screen won't claim the remaining vertical space / won't pull-to-refresh
-// the whole screen. Paired with positive assertions so a silently-broken
-// render (the whole tree missing) can't pass this test vacuously.
-it('wraps the entire screen in a refreshable element, not just the list', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
+it('wraps the entire screen in a refreshable element', function () {
+    fakeAlertsScreenEndpoints(levels: ['action' => [sampleAlertGroup()]]);
 
     $screen = Native::test(Alerts::class);
 
     expect($screen->tree()['type'])->toBe('refreshable');
-    $screen->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-total')
-        ->assertElement('select', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-type-filter')
-        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-mark-all-read');
+    $screen->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'alerts-stat-total');
 });
 
 it('is fully accessible', function () {
-    fakeAlertsScreenEndpoints(alerts: [sampleAlert()]);
+    fakeAlertsScreenEndpoints(levels: ['action' => [sampleAlertGroup()]]);
 
     Native::test(Alerts::class)->assertAccessible();
 });

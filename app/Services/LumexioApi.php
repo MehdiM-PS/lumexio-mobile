@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Exceptions\Api\AccessDeniedApiException;
 use App\Exceptions\Api\NetworkUnavailableApiException;
-use App\Exceptions\Api\ProRequiredApiException;
 use App\Exceptions\Api\RateLimitedApiException;
 use App\Exceptions\Api\ServerErrorApiException;
+use App\Exceptions\Api\ShopLockedApiException;
+use App\Exceptions\Api\TwoFactorRequiredApiException;
 use App\Exceptions\Api\UnauthenticatedApiException;
 use App\Exceptions\Api\ValidationApiException;
 use App\Models\LocalState;
@@ -46,7 +48,9 @@ class LumexioApi
         $token = LocalState::current()->token;
 
         $request = Http::baseUrl(config('lumexio.api_url'))
-            ->timeout(config('lumexio.timeout'));
+            ->timeout(config('lumexio.timeout'))
+            ->acceptJson()
+            ->withHeaders(['Accept-Language' => 'fr']);
 
         if ($token) {
             $request = $request->withToken($token);
@@ -66,8 +70,15 @@ class LumexioApi
                 new UnauthenticatedApiException('Session expirée.'),
                 fn () => LocalState::current()->clearToken()
             ),
-            $response->status() === 403 => throw new ProRequiredApiException(
-                $this->messageOrDefault($response, 'Fonctionnalité réservée au plan Pro.')
+            $response->status() === 402 => throw new ShopLockedApiException(
+                $this->messageOrDefault($response, "L'accès à cette boutique est suspendu : activez un abonnement pour continuer.")
+            ),
+            $response->status() === 403 => throw new AccessDeniedApiException(
+                $this->messageOrDefault($response, "Vous n'avez pas accès à cette page pour cette boutique.")
+            ),
+            $response->status() === 422 && $response->json('two_factor_required') === true => throw new TwoFactorRequiredApiException(
+                $this->messageOrDefault($response, 'Un code de vérification en deux étapes est requis.'),
+                $response->json('errors') ?? []
             ),
             $response->status() === 422 => throw new ValidationApiException(
                 $this->messageOrDefault($response, 'Erreur de validation.'),

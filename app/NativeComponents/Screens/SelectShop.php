@@ -52,7 +52,9 @@ class SelectShop extends NativeComponent
 
     public function select(string $shopId): void
     {
-        LocalState::current()->update(['shop_id' => $shopId]);
+        $shop = collect($this->shops)->firstWhere('id', $shopId) ?? ['id' => $shopId];
+
+        LocalState::current()->selectShop($shop);
 
         $this->replace('/dashboard');
     }

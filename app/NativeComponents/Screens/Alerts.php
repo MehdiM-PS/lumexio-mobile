@@ -6,44 +6,38 @@ use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\Services\LumexioApi;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
-use Native\Mobile\Events\Alert\ButtonPressed;
+use Native\Mobile\Facades\Browser;
 use Native\Mobile\Facades\Dialog;
 
+/**
+ * Open alerts of the shop, grouped by type under their level (incident, then to handle, then
+ * signal), as on the web alerts page. An item can be snoozed for 7 days or dismissed for the
+ * team when the member may edit alerts (`dismissible`).
+ */
 class Alerts extends NativeComponent
 {
     use HandlesApiErrors;
 
     /**
-     * French label for every backend alert `type` slug, in display order.
-     * Kept here (rather than trusting the currently-loaded page) because the
-     * type filter must always offer the full 8-type set, even when the
-     * current result page — possibly itself type-filtered — doesn't contain
-     * every type.
+     * Levels in display order, with their French label.
      *
      * @var array<string, string>
      */
-    private const TYPE_LABELS = [
-        'stock_low' => 'Stock bas',
-        'order_stuck' => 'Commande bloquée',
-        'sales_drop' => 'Baisse des ventes',
-        'negative_margin' => 'Marge négative',
-        'seo_position_drop' => 'Baisse de position SEO',
-        'supplier_order_stale' => 'Commande fournisseur en retard',
-        'pattern_detected' => 'Anomalie détectée',
-        'churn_spike' => 'Pic de churn',
+    public const LEVEL_LABELS = [
+        'incident' => 'Incident',
+        'action' => 'À traiter',
+        'signal' => 'Signal',
     ];
 
-    private const TYPE_FILTER_ALL_LABEL = 'Tous les types';
+    private const SNOOZE_DAYS = 7;
 
-    public ?string $severityFilter = null;
+    public ?string $levelFilter = null;
 
-    public ?string $typeFilter = null;
+    /** @var array<string, list<array<string, mixed>>> */
+    public array $levels = ['incident' => [], 'action' => [], 'signal' => []];
 
-    public ?bool $unreadOnly = null;
-
-    public array $alerts = [];
-
-    public array $stats = ['total' => 0, 'unread' => 0, 'critical_unread' => 0, 'today' => 0];
+    /** @var array{incident: int, action: int, signal: int, total: int} */
+    public array $stats = ['incident' => 0, 'action' => 0, 'signal' => 0, 'total' => 0];
 
     public function mount(): void
     {
@@ -54,114 +48,89 @@ class Alerts extends NativeComponent
     {
         $this->resetApiError();
 
-        $query = array_filter([
-            'severity' => $this->severityFilter,
-            'type' => $this->typeFilter,
-            'is_read' => $this->unreadOnly !== null ? ! $this->unreadOnly : null,
-        ], fn ($v) => $v !== null);
+        $alertsData = $this->callApi(fn () => app(LumexioApi::class)->get('/alerts'));
 
-        $alertsData = $this->callApi(fn () => app(LumexioApi::class)->get('/alerts', array_merge($query, ['per_page' => 50])));
-        $this->alerts = $alertsData['alerts'] ?? [];
+        if ($alertsData !== null) {
+            $this->levels = collect(array_keys(self::LEVEL_LABELS))
+                ->mapWithKeys(fn (string $level): array => [$level => array_values($alertsData['levels'][$level] ?? [])])
+                ->all();
+        }
 
         $statsData = $this->callApi(fn () => app(LumexioApi::class)->get('/alerts/stats'));
-        $this->stats = $statsData['stats'] ?? $this->stats;
+        $this->stats = array_merge($this->stats, $statsData['stats'] ?? []);
     }
 
-    public function setSeverityFilter(?string $severity): void
+    public function setLevelFilter(?string $level): void
     {
-        $this->severityFilter = $severity;
-        $this->refresh();
+        $this->levelFilter = array_key_exists((string) $level, self::LEVEL_LABELS) ? $level : null;
     }
 
     /**
-     * The `<select>` element's `on_change` fires the label the merchant
-     * picked (Select has no separate value/label pair — see
-     * vendor/nativephp/mobile-ui/src/Elements/Select.php), so this maps it
-     * back to the backend's `type` slug via TYPE_LABELS before refreshing.
+     * The levels to show under the current filter, each with its non-empty groups.
+     *
+     * @return array<string, list<array<string, mixed>>>
      */
-    public function setTypeFilter(string $label): void
+    public function visibleLevels(): array
     {
-        $this->typeFilter = $label === self::TYPE_FILTER_ALL_LABEL
-            ? null
-            : (array_search($label, self::TYPE_LABELS, true) ?: null);
-
-        $this->refresh();
+        return collect($this->levels)
+            ->filter(fn (array $groups, string $level): bool => $groups !== [] && ($this->levelFilter === null || $this->levelFilter === $level))
+            ->all();
     }
 
-    /** @return list<string> */
-    public function typeFilterOptions(): array
+    /**
+     * Sum of the estimated impact of the non-muted groups, formatted like the API does, or null
+     * when nothing carries an amount or the groups mix currencies.
+     */
+    public function totalImpact(): ?float
     {
-        return [self::TYPE_FILTER_ALL_LABEL, ...array_values(self::TYPE_LABELS)];
+        $groups = collect($this->levels)->flatten(1)->reject(fn (array $group): bool => (bool) ($group['muted'] ?? false));
+        $currencies = $groups->pluck('currency')->filter()->unique();
+
+        if ($currencies->count() > 1) {
+            return null;
+        }
+
+        $total = (float) $groups->sum(fn (array $group): float => (float) ($group['impact_amount'] ?? 0));
+
+        return $total > 0 ? $total : null;
     }
 
-    public function typeFilterValue(): string
+    public function impactCurrency(): ?string
     {
-        return $this->typeFilter !== null
-            ? (self::TYPE_LABELS[$this->typeFilter] ?? self::TYPE_FILTER_ALL_LABEL)
-            : self::TYPE_FILTER_ALL_LABEL;
+        return collect($this->levels)->flatten(1)->pluck('currency')->filter()->first();
     }
 
-    public function toggleUnreadOnly(): void
+    public function openItem(int $id): void
     {
-        $this->unreadOnly = $this->unreadOnly === true ? null : true;
-        $this->refresh();
-    }
+        $item = collect($this->levels)->flatten(1)->flatMap(fn (array $group): array => $group['items'] ?? [])->firstWhere('id', $id);
 
-    public function markAsRead(int $id): void
-    {
-        $this->resetApiError();
-
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/'.$id.'/read'));
-
-        if ($result !== null) {
-            $this->alerts = collect($this->alerts)
-                ->map(fn ($a) => $a['id'] === $id ? array_merge($a, ['is_read' => true]) : $a)
-                ->values()
-                ->all();
+        if (filled($item['action_url'] ?? null)) {
+            Browser::inApp($item['action_url']);
         }
     }
 
-    public function markAllAsRead(): void
+    public function snooze(int $id): void
     {
         $this->resetApiError();
 
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/read-all'));
+        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/'.$id.'/snooze', [
+            'until' => now()->addDays(self::SNOOZE_DAYS)->toIso8601String(),
+        ]));
 
         if ($result !== null) {
+            Dialog::toast($result['message'] ?? 'Alerte mise en pause');
             $this->refresh();
         }
     }
 
-    /**
-     * Bound to the "Supprimer les alertes lues" button. This is a hard,
-     * irreversible delete of every read alert for the shop (mirrors web's
-     * `wire:confirm`-gated version of the same action), so it must never
-     * fire from a single tap — only deleteRead() itself calls the API, and
-     * only from the destructive button's callback below.
-     */
-    public function confirmDeleteRead(): void
-    {
-        Dialog::alert(
-            'Supprimer les alertes lues',
-            'Cette action est définitive : toutes les alertes lues seront supprimées.',
-            [
-                ['label' => 'Annuler', 'style' => 'cancel'],
-                ['label' => 'Supprimer', 'style' => 'destructive'],
-            ]
-        )->buttonPressed(function (ButtonPressed $event): void {
-            if ($event->label === 'Supprimer') {
-                $this->deleteRead();
-            }
-        });
-    }
-
-    public function deleteRead(): void
+    public function dismiss(int $id): void
     {
         $this->resetApiError();
 
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/delete-read'));
+        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/'.$id.'/dismiss'));
 
         if ($result !== null) {
+            Dialog::toast($result['message'] ?? 'Alerte ignorée');
             $this->refresh();
         }
     }
