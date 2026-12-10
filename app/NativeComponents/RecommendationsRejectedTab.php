@@ -2,6 +2,7 @@
 
 namespace App\NativeComponents;
 
+use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\Services\LumexioApi;
 use Illuminate\View\View;
@@ -36,6 +37,11 @@ class RecommendationsRejectedTab extends NativeComponent
         if ($result !== null) {
             $this->recommendations = array_values(array_filter($this->recommendations, fn ($r) => $r['id'] !== $id));
         }
+    }
+
+    public function canAct(): bool
+    {
+        return LocalState::current()->canEdit('recommendations');
     }
 
     public function render(): View

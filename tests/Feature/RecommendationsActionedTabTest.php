@@ -28,7 +28,7 @@ it('shows actioned recommendations with a resolved status badge', function () {
     ]);
 
     Native::test(RecommendationsActionedTab::class)
-        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-status-resolved');
+        ->assertElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-status-resolved');
 });
 
 it('shows a monitoring status badge for still-detected recommendations', function () {
@@ -37,10 +37,10 @@ it('shows a monitoring status badge for still-detected recommendations', functio
     ]);
 
     Native::test(RecommendationsActionedTab::class)
-        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-status-monitoring');
+        ->assertElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-status-monitoring');
 });
 
-it('shows no status badge when actioned_status is null', function () {
+it('falls back to the still-detected badge when actioned_status is null, like the web', function () {
     fakeRecommendationsActionedEndpoints(recommendations: [
         sampleRecommendation(['id' => 1, 'is_actioned' => true, 'actioned_status' => null]),
     ]);
@@ -51,8 +51,8 @@ it('shows no status badge when actioned_status is null', function () {
     // at all).
     Native::test(RecommendationsActionedTab::class)
         ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-reopen')
-        ->assertMissingElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-status-resolved')
-        ->assertMissingElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-status-monitoring');
+        ->assertMissingElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-status-resolved')
+        ->assertElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-status-monitoring');
 });
 
 it('reopens a recommendation via the real button binding and removes it locally', function () {
@@ -104,3 +104,20 @@ it('wraps the entire screen in a refreshable element, not just the list', functi
     expect($screen->tree()['type'])->toBe('refreshable');
     $screen->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-reopen');
 });
+
+it('says whether a price drop made the product sell', function (string $status, string $label) {
+    fakeRecommendationsActionedEndpoints(recommendations: [
+        sampleRecommendation(['id' => 1, 'type' => 'price_opportunity', 'is_actioned' => true, 'actioned_status' => $status]),
+    ]);
+
+    Native::test(RecommendationsActionedTab::class)
+        ->assertElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-status-'.$status)
+        ->assertSee($label);
+})->with([
+    'observing' => ['observing', 'En observation — effet mesuré à 30 jours'],
+    'effective' => ['effective', 'A fait vendre'],
+    'no effect' => ['no_effect', 'Sans effet sur les ventes'],
+    'price unchanged' => ['price_unchanged', 'Prix inchangé'],
+    'resolved' => ['resolved', 'Résolue — le signal a disparu'],
+    'monitoring' => ['monitoring', 'Encore détectée — à ajuster'],
+]);

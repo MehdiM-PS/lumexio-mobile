@@ -35,7 +35,7 @@
     @endif
 
     <row class="w-full justify-between">
-        <text class="text-xl font-bold text-theme-on-background" font="heading">
+        <text class="text-2xl text-theme-on-background" font="heading">
             {{ $order['reference'] ?? '' }}
         </text>
         @if (! empty($order['status_label']))
@@ -49,6 +49,13 @@
         <text class="text-sm text-theme-on-surface-variant">
             {{ \Carbon\Carbon::parse($order['order_date'])->format('d/m/Y H:i') }}
         </text>
+    @endif
+
+    @if (array_key_exists('attribution_channel', $order))
+        <row class="w-full justify-between">
+            <text class="text-sm text-theme-on-surface-variant">Canal d'acquisition</text>
+            <text ref="order-detail-channel" class="text-sm font-semibold text-theme-on-surface">{{ \App\Support\AttributionChannel::label($order['attribution_channel']) }}</text>
+        </row>
     @endif
 
     @if (! empty($order['customer']))
@@ -89,36 +96,34 @@
     </row>
 
     @if (array_key_exists('margin', $order))
-        <text class="text-base font-semibold text-theme-on-background">Marge</text>
-        <row class="w-full justify-between">
-            <text class="text-sm text-theme-on-surface-variant">Coût d'achat</text>
-            <text class="text-sm text-theme-on-surface">{{ \App\Support\Money::format($order['purchase_cost']) }}</text>
-        </row>
-        <row class="w-full justify-between">
-            <text class="text-sm text-theme-on-surface-variant">Frais fixe</text>
-            <text class="text-sm text-theme-on-surface">{{ \App\Support\Money::format($order['fixed_fee']) }}</text>
-        </row>
-        {{-- Total HT sits directly above the Marge row (rather than up in
-             the Total block, next to TTC) because it — not TTC — is the
-             actual denominator of margin_rate. Keeping the two figures
-             adjacent lets a merchant verify margin / total_ht ≈ margin_rate
-             at a glance, instead of naturally trying margin / TTC and
-             concluding the math is broken. --}}
-        <row class="w-full justify-between">
-            <text class="text-sm text-theme-on-surface-variant">Total HT</text>
-            <text ref="order-detail-total-ht" class="text-sm font-semibold text-theme-on-surface">
-                {{ \App\Support\Money::format($order['total_paid_tax_excl'] ?? 0) }}
-            </text>
-        </row>
-        <row class="w-full justify-between">
-            <text class="text-sm text-theme-on-surface-variant">Marge</text>
-            <text class="text-sm font-semibold {{ $order['margin'] >= 0 ? 'text-theme-primary' : 'text-theme-destructive' }}">
-                {{ \App\Support\Money::format($order['margin']) }}
-                @if ($order['margin_rate'] !== null)
-                    ({{ number_format($order['margin_rate'], 1, ',', ' ') }}%)
+        <column ref="order-detail-margin" class="w-full gap-2 rounded-3xl bg-theme-surface p-4">
+            <text class="text-xl text-theme-on-surface" font="heading">Marge nette</text>
+            <row class="w-full justify-between">
+                <text class="text-sm text-theme-on-surface-variant">Total HT</text>
+                <text ref="order-detail-total-ht" class="text-sm font-semibold text-theme-on-surface">
+                    {{ \App\Support\Money::format($order['total_paid_tax_excl'] ?? 0, $order['currency'] ?? null) }}
+                </text>
+            </row>
+            @foreach ([
+                'purchase_cost' => "Coût d'achat",
+                'shipping_cost' => "Coût d'envoi",
+                'payment_fee' => 'Frais de paiement',
+                'fixed_fee' => 'Frais fixe / commande',
+            ] as $costField => $costLabel)
+                @if (($order[$costField] ?? 0) > 0)
+                    <row ref="order-detail-{{ $costField }}" class="w-full justify-between">
+                        <text class="text-sm text-theme-on-surface-variant">{{ $costLabel }}</text>
+                        <text class="text-sm text-theme-on-surface">− {{ \App\Support\Money::format($order[$costField], $order['currency'] ?? null) }}</text>
+                    </row>
                 @endif
-            </text>
-        </row>
+            @endforeach
+            <row class="w-full justify-between">
+                <text class="text-sm font-semibold text-theme-on-surface">Marge nette</text>
+                <text ref="order-detail-margin-value" class="text-base {{ $order['margin'] >= 0 ? 'text-theme-success' : 'text-theme-destructive' }}" font="heading-bold">
+                    {{ $order['margin'] >= 0 ? '+' : '' }}{{ \App\Support\Money::format($order['margin'], $order['currency'] ?? null) }}@if ($order['margin_rate'] !== null) ({{ number_format($order['margin_rate'], 1, ',', ' ') }} %)@endif
+                </text>
+            </row>
+        </column>
     @endif
 </column>
 </refreshable>

@@ -9,16 +9,17 @@
         <column class="w-full gap-2">
             @forelse ($recommendations as $rec)
                 <column class="w-full gap-2 rounded-3xl bg-theme-surface p-4">
-                    <row class="w-full justify-between">
-                        <text class="text-sm font-semibold text-theme-on-surface">{{ $rec['title'] }}</text>
-                        @if ($rec['actioned_status'] === 'resolved')
-                            <text ref="reco-{{ $rec['id'] }}-status-resolved" class="text-xs font-medium text-theme-primary">Résolu</text>
-                        @elseif ($rec['actioned_status'] === 'monitoring')
-                            <text ref="reco-{{ $rec['id'] }}-status-monitoring" class="text-xs font-medium text-theme-accent">Surveillé</text>
-                        @endif
+                    <text class="text-base font-semibold text-theme-on-surface">{{ $rec['title'] }}</text>
+                    <row class="w-full">
+                        @php($outcome = \App\Support\RecommendationOutcome::for($rec['actioned_status'] ?? null))
+                        <row ref="reco-{{ $rec['id'] }}-status-{{ $rec['actioned_status'] ?? 'monitoring' }}" class="items-center rounded-full px-[10] py-[3] {{ $outcome['classes'] }}">
+                            <text class="text-xs font-semibold">{{ $outcome['label'] }}</text>
+                        </row>
                     </row>
                     <text class="text-sm text-theme-on-surface-variant">{{ $rec['description'] }}</text>
-                    <button ref="reco-{{ $rec['id'] }}-reopen" variant="secondary" @press="reopen({{ $rec['id'] }})">Réouvrir</button>
+                    @if ($this->canAct())
+                        <button ref="reco-{{ $rec['id'] }}-reopen" variant="secondary" @press="reopen({{ $rec['id'] }})">Rouvrir</button>
+                    @endif
                 </column>
             @empty
                 @if (! $lastApiError)

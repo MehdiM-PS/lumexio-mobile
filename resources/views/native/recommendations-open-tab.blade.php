@@ -25,26 +25,42 @@
         </row>
 
         @forelse ($this->groupedRecommendations() as $groupKey => $items)
-            <text ref="reco-group-{{ $groupKey }}-heading" class="text-base font-semibold text-theme-on-background">
+            <text ref="reco-group-{{ $groupKey }}-heading" class="text-xl text-theme-on-background" font="heading">
                 {{ $items->first()['group_label'] }}
             </text>
             <column class="w-full gap-2">
                 @foreach ($items as $rec)
-                    <column ref="reco-{{ $rec['id'] }}-card" class="w-full gap-2 rounded-3xl border-4 border-[{{ $rec['priority'] === 'high' ? '#ef4444' : ($rec['priority'] === 'medium' ? '#f59e0b' : '#60a5fa') }}] bg-theme-surface-variant p-4">
-                        <row class="w-full justify-between">
-                            <text class="text-sm font-semibold text-theme-on-surface">{{ $rec['title'] }}</text>
-                            @if ($this->isNew($rec['created_at']))
-                                <text ref="reco-{{ $rec['id'] }}-new-badge" class="text-xs font-medium text-theme-primary">NOUVEAU</text>
+                    <column ref="reco-{{ $rec['id'] }}-card" class="w-full gap-2 rounded-3xl border-2 border-[{{ $rec['priority'] === 'high' ? '#FF6B4A' : ($rec['priority'] === 'medium' ? '#B7D63C' : '#C9C2B0') }}] bg-theme-surface p-4">
+                        <row class="w-full items-start justify-between gap-2">
+                            <text class="flex-1 text-base font-semibold text-theme-on-surface">{{ $rec['title'] }}</text>
+                            @php($freshness = $this->freshnessLabel($rec))
+                            @if ($freshness !== null)
+                                <row class="items-center rounded-full px-[10] py-[3] {{ $freshness === 'Nouveau' ? 'bg-[#D4F25C]' : 'bg-theme-surface-variant' }}">
+                                    <text ref="reco-{{ $rec['id'] }}-new-badge" class="text-xs font-semibold {{ $freshness === 'Nouveau' ? 'text-[#17170F]' : 'text-theme-on-surface-variant' }}">{{ $freshness }}</text>
+                                </row>
                             @endif
                         </row>
+                        @if (filled($rec['ref'] ?? null))
+                            <text ref="reco-{{ $rec['id'] }}-ref" class="text-xs text-theme-on-surface-variant">Réf : {{ $rec['ref'] }}</text>
+                        @endif
                         <text class="text-sm text-theme-on-surface-variant">{{ $rec['description'] }}</text>
-                        @foreach ($rec['data_fields'] as $field)
-                            <text class="text-xs text-theme-on-surface-variant">{{ $field['label'] }}: {{ $field['value'] }}</text>
+                        @foreach ($rec['data_fields'] ?? [] as $field)
+                            <text class="text-xs text-theme-on-surface-variant">{{ $field['label'] }} : {{ $field['value'] }}</text>
                         @endforeach
-                        <row class="w-full gap-2">
-                            <button ref="reco-{{ $rec['id'] }}-done" variant="primary" @press="markDone({{ $rec['id'] }})">Fait</button>
-                            <button ref="reco-{{ $rec['id'] }}-reject" variant="secondary" @press="reject({{ $rec['id'] }})">Rejeter</button>
-                        </row>
+                        @if (! empty($rec['actions']))
+                            <column ref="reco-{{ $rec['id'] }}-actions" class="w-full gap-1 rounded-2xl bg-theme-surface-variant px-3 py-[10]">
+                                <text class="text-xs font-semibold text-theme-on-surface">{{ count($rec['actions']) > 1 ? 'Actions recommandées' : 'Action recommandée' }}</text>
+                                @foreach ($rec['actions'] as $action)
+                                    <text class="text-sm text-theme-on-surface">• {{ $action }}</text>
+                                @endforeach
+                            </column>
+                        @endif
+                        @if ($this->canAct())
+                            <row class="w-full gap-2">
+                                <button ref="reco-{{ $rec['id'] }}-done" variant="primary" @press="markDone({{ $rec['id'] }})">Fait</button>
+                                <button ref="reco-{{ $rec['id'] }}-reject" variant="secondary" @press="reject({{ $rec['id'] }})">Pas intéressé</button>
+                            </row>
+                        @endif
                     </column>
                 @endforeach
             </column>

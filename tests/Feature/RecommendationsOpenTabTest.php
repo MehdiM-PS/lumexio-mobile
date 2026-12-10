@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\LocalState;
 use App\NativeComponents\RecommendationsOpenTab;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
@@ -138,7 +139,7 @@ it('gives a medium-priority recommendation its accent border color', function ()
 
     $card = findNodeByRef($screen->tree(), 'reco-2-card');
 
-    expect($card['style']['border_color'] ?? null)->toBe('#F59E0B');
+    expect($card['style']['border_color'] ?? null)->toBe('#B7D63C');
 });
 
 it('gives a low-priority recommendation its accent border color', function () {
@@ -150,7 +151,7 @@ it('gives a low-priority recommendation its accent border color', function () {
 
     $card = findNodeByRef($screen->tree(), 'reco-3-card');
 
-    expect($card['style']['border_color'] ?? null)->toBe('#60A5FA');
+    expect($card['style']['border_color'] ?? null)->toBe('#C9C2B0');
 });
 
 it('marks a recommendation as done via the real button binding and removes it locally', function () {
@@ -229,4 +230,27 @@ it('wraps the entire screen in a refreshable element, not just the list', functi
     $screen->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-stats-total')
         ->assertElement('chip', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-priority-all')
         ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-1-done');
+});
+
+it('shows the freshness the API words, the reference and the recommended actions', function () {
+    fakeRecommendationsOpenEndpoints(recommendations: [
+        sampleRecommendation(['id' => 4, 'created_at' => now()->subDays(3)->toIso8601String(), 'freshness_label' => 'Active depuis 3 jours', 'ref' => 'SKU-123', 'actions' => ['Baisser le prix à 19,90 €', 'Mettre en avant en page d\'accueil']]),
+    ]);
+
+    Native::test(RecommendationsOpenTab::class)
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-4-new-badge' && ($n['props']['text'] ?? null) === 'Active depuis 3 jours')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-4-ref' && ($n['props']['text'] ?? null) === 'Réf : SKU-123')
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-4-actions')
+        ->assertSee('Actions recommandées')
+        ->assertSee('• Baisser le prix à 19,90 €');
+});
+
+it('hides the done and reject buttons when the member can only read recommendations', function () {
+    LocalState::current()->update(['shop_permissions' => ['recommendations' => 'read']]);
+    fakeRecommendationsOpenEndpoints(recommendations: [sampleRecommendation(['id' => 7])]);
+
+    Native::test(RecommendationsOpenTab::class)
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-7-card')
+        ->assertMissingElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-7-done')
+        ->assertMissingElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'reco-7-reject');
 });
