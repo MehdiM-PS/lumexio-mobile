@@ -5,23 +5,28 @@ namespace App\NativeComponents\Screens;
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\Services\LumexioApi;
+use App\Support\Money;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 
+/**
+ * The shop's day at a glance, composed like the web Bento dashboard from one
+ * `GET /dashboard/summary` call. Every block is null when the member's role cannot read its
+ * page, and the screen then simply leaves that tile out.
+ */
 class Dashboard extends NativeComponent
 {
     use HandlesApiErrors;
 
     /**
-     * Hour of day (matches the web dashboard's `DashboardPage::DAY_SWITCH_HOUR`
-     * convention) at which the default day scope switches from yesterday (J-1)
-     * to today (J). Before this hour today's figures are too partial to be
-     * meaningful, so the app defaults to showing yesterday's complete data —
-     * kept identical to web so a merchant sees the same default on both.
+     * Hour of day (the web dashboard's `DashboardPage::DAY_SWITCH_HOUR`) at which the default
+     * day switches from yesterday to today: before it, today's figures are too partial. A day
+     * the merchant picks is kept until the calendar day changes, as on the web.
      */
     private const int DAY_SWITCH_HOUR = 14;
 
-    public array $metrics = [];
+    /** @var array<string, mixed>|null */
+    public ?array $metrics = null;
 
     public array $chartLabels = [];
 
@@ -29,25 +34,44 @@ class Dashboard extends NativeComponent
 
     public ?int $selectedBarIndex = null;
 
-    public array $recentOrders = [];
-
-    public array $lowStockProducts = [];
-
     public bool $loading = true;
 
     public ?string $syncStatus = null;
 
     public ?string $syncError = null;
 
+    /** 0 = today, 1 = yesterday. */
     public int $dayScope = 0;
 
+    /** @var array<string, mixed>|null */
     public ?array $widgets = null;
 
-    public array $topProducts = [];
+    /** @var list<array<string, mixed>>|null */
+    public ?array $topProducts = null;
+
+    /** @var array{synthesis: ?string, items: list<array<string, mixed>>}|null */
+    public ?array $insights = null;
+
+    /** @var array{name: string, days: int}|null */
+    public ?array $nextEvent = null;
+
+    /** @var list<float>|null */
+    public ?array $hourlyRevenue = null;
+
+    public ?float $revenueAtRisk = null;
+
+    /** @var list<array<string, mixed>>|null */
+    public ?array $goals = null;
+
+    public ?string $firstName = null;
 
     public function mount(): void
     {
-        $this->dayScope = now()->hour < self::DAY_SWITCH_HOUR ? 1 : 0;
+        $state = LocalState::current();
+
+        $this->dayScope = $state->dashboard_day_scope !== null && $state->dashboard_day_scope_on?->isToday()
+            ? $state->dashboard_day_scope
+            : (now()->hour < self::DAY_SWITCH_HOUR ? 1 : 0);
 
         $this->refresh();
     }
@@ -59,7 +83,13 @@ class Dashboard extends NativeComponent
 
     public function setDayScope(int $index): void
     {
-        $this->dayScope = $index;
+        $this->dayScope = $index === 1 ? 1 : 0;
+
+        LocalState::current()->update([
+            'dashboard_day_scope' => $this->dayScope,
+            'dashboard_day_scope_on' => today(),
+        ]);
+
         $this->refresh();
     }
 
@@ -67,40 +97,60 @@ class Dashboard extends NativeComponent
     {
         $this->loading = true;
         $this->resetApiError();
-        // Reset before the fetch so a stale index never survives into
-        // freshly-fetched data with a possibly-different length.
         $this->selectedBarIndex = null;
 
-        $metrics = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/metrics', ['day' => $this->dayScopeValue()]));
-        $charts = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/charts'));
-        $orders = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/recent-orders', ['limit' => 10]));
-        $lowStock = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/low-stock', ['limit' => 10]));
-        $widgets = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/widgets', ['day' => $this->dayScopeValue()]));
-        $topProducts = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/top-products', ['day' => $this->dayScopeValue()]));
-        $shops = $this->callApi(fn () => app(LumexioApi::class)->get('/shops'));
-
-        $this->metrics = $metrics['metrics'] ?? [];
-        $this->chartLabels = $charts['revenue_margin']['labels'] ?? [];
-        $this->chartRevenue = $charts['revenue_margin']['revenue'] ?? [];
-        $this->recentOrders = $orders['orders'] ?? [];
-        $this->lowStockProducts = $lowStock['products'] ?? [];
-        $this->widgets = $widgets['widgets'] ?? null;
-        $this->topProducts = $topProducts['products'] ?? [];
-
-        $currentShopId = LocalState::current()->shop_id;
-        $currentShop = filled($currentShopId)
-            ? collect($shops['shops'] ?? [])->firstWhere('id', $currentShopId)
-            : null;
-
-        $this->syncStatus = $currentShop['sync_status'] ?? null;
-        $this->syncError = $currentShop['sync_error'] ?? null;
+        $summary = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/summary', ['day' => $this->dayScopeValue()]));
 
         $this->loading = false;
+
+        if ($summary === null) {
+            return;
+        }
+
+        $this->metrics = $summary['metrics'] ?? null;
+        $this->widgets = $summary['widgets'] ?? null;
+        $this->insights = $summary['insights'] ?? null;
+        $this->topProducts = $summary['top_products'] ?? null;
+        $this->chartLabels = $summary['charts']['revenue_margin']['labels'] ?? [];
+        $this->chartRevenue = array_map('floatval', $summary['charts']['revenue_margin']['revenue'] ?? []);
+        $this->nextEvent = $summary['status']['next_event'] ?? null;
+        $this->hourlyRevenue = isset($summary['hourly_revenue']) ? array_map('floatval', $summary['hourly_revenue']) : null;
+        $this->revenueAtRisk = isset($summary['revenue_at_risk']) ? (float) $summary['revenue_at_risk'] : null;
+        $this->goals = $summary['goals'] ?? null;
+        $this->firstName = $summary['user']['first_name'] ?? null;
+
+        $this->rememberCurrentShop($summary['shops'] ?? null);
+    }
+
+    public function dayLabel(): string
+    {
+        return $this->dayScope === 1 ? 'Hier' : "Aujourd'hui";
     }
 
     public function formattedRevenuePeriod(): string
     {
-        return number_format($this->metrics['revenue_period'] ?? 0, 0, ',', ' ').' €';
+        return Money::format($this->metrics['revenue_period'] ?? 0, null, 0);
+    }
+
+    public function chartTotal(): float
+    {
+        return array_sum($this->chartRevenue);
+    }
+
+    public function chartAveragePerDay(): float
+    {
+        return $this->chartRevenue === [] ? 0.0 : $this->chartTotal() / count($this->chartRevenue);
+    }
+
+    /**
+     * The goal with the most progress to report first, as the web's lead goal tile.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function leadGoal(): ?array
+    {
+        return collect($this->goals ?? [])
+            ->first(fn (array $goal): bool => ! ($goal['current_period']['is_upcoming'] ?? false) && ($goal['current_period']['percent'] ?? null) !== null);
     }
 
     public function barHeight(float $value): int
@@ -110,13 +160,43 @@ class Dashboard extends NativeComponent
         return $max > 0 ? max(4, (int) round(($value / $max) * 72)) : 4;
     }
 
+    public function hourlyBarHeight(float $value): int
+    {
+        $max = max($this->hourlyRevenue ?: [1]);
+
+        return $max > 0 ? max(3, (int) round(($value / $max) * 48)) : 3;
+    }
+
     public function selectBar(int $index): void
     {
         $this->selectedBarIndex = $this->selectedBarIndex === $index ? null : $index;
     }
 
+    public function canSeeForecasts(): bool
+    {
+        return LocalState::current()->canRead('forecasting');
+    }
+
     public function render(): View
     {
         return view('native.dashboard');
+    }
+
+    /**
+     * Sync banner of the selected shop, and its currency and permissions kept fresh.
+     *
+     * @param  list<array<string, mixed>>|null  $shops
+     */
+    private function rememberCurrentShop(?array $shops): void
+    {
+        $state = LocalState::current();
+        $currentShop = filled($state->shop_id) ? collect($shops ?? [])->firstWhere('id', $state->shop_id) : null;
+
+        $this->syncStatus = $currentShop['sync_status'] ?? null;
+        $this->syncError = $currentShop['sync_error'] ?? null;
+
+        if ($currentShop !== null) {
+            $state->selectShop($currentShop);
+        }
     }
 }

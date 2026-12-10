@@ -1,6 +1,6 @@
 @php $series = $this->chartSeries(); @endphp
 
-<column class="w-full gap-3 p-4">
+<column class="w-full gap-3 rounded-3xl bg-theme-surface p-4">
     @if ($lastApiError)
         <row ref="forecast-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
             <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
@@ -8,7 +8,7 @@
     @endif
 
     <row class="w-full justify-between items-center">
-        <text class="text-lg font-bold text-theme-on-background" font="heading">Prévisions</text>
+        <text class="text-xl text-theme-on-surface" font="heading">Prévisions</text>
         @php $headerConfidence = $this->headerConfidence(); @endphp
         @if ($headerConfidence !== null)
             <text ref="forecast-confidence" class="text-xs text-theme-on-surface-variant">Confiance : {{ $headerConfidence }}%</text>
@@ -53,7 +53,7 @@
             @foreach ($productResults as $product)
                 <pressable
                     ref="forecast-product-result-{{ $product['id'] }}"
-                    class="w-full rounded-2xl bg-theme-surface px-4 py-[8]"
+                    class="w-full rounded-2xl bg-theme-surface-variant px-4 py-[8]"
                     @press="selectProduct({{ $product['id'] }})"
                 >
                     <text class="text-sm text-theme-on-surface">{{ $product['name'] }}</text>

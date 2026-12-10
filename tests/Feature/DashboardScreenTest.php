@@ -11,49 +11,70 @@ afterEach(function () {
     Carbon::setTestNow();
 });
 
-function fakeDashboardEndpoints(array $shops = [], ?array $widgets = null, ?array $topProducts = null): void
+function sampleDashboardMetrics(): array
+{
+    return [
+        'revenue_today' => 320.5,
+        'orders_today' => 4,
+        'revenue_period' => 8450.0,
+        'orders_period' => 96,
+        'avg_order_value' => 88.02,
+        'products_count' => 214,
+        'low_stock_count' => 6,
+        'customers_count' => 312,
+    ];
+}
+
+function sampleDashboardWidgets(): array
+{
+    return [
+        'day' => 'today',
+        'date' => today()->toDateString(),
+        'ca_forecast_percent' => 62.5,
+        'ca_forecast_predicted' => 800.0,
+        'avg_cart' => 45.0,
+        'avg_cart_comparison' => 40.0,
+        'avg_cart_change' => 12.5,
+        'new_customers' => 3,
+        'week_revenue' => 1200.0,
+        'week_trend' => 8.0,
+        'ads' => null,
+    ];
+}
+
+/**
+ * Fakes GET /dashboard/summary (plus /forecasts for the embedded ForecastSection). Pass
+ * `$overrides` to replace whole summary blocks, e.g. ['metrics' => null] for a member
+ * without the revenue page.
+ */
+function fakeDashboardEndpoints(array $shops = [], ?array $widgets = null, ?array $topProducts = null, array $overrides = []): void
 {
     Http::fake([
-        '*/dashboard/metrics*' => Http::response(['metrics' => [
-            'revenue_today' => 320.5,
-            'orders_today' => 4,
-            'revenue_period' => 8450.0,
-            'orders_period' => 96,
-            'avg_order_value' => 88.02,
-            'products_count' => 214,
-            'low_stock_count' => 6,
-            'customers_count' => 312,
-        ]], 200),
-        '*/dashboard/charts*' => Http::response([
-            'revenue_margin' => ['labels' => ['01/08', '02/08'], 'revenue' => [100.0, 250.0], 'margin' => [40.0, 90.0]],
-            'stock' => ['labels' => ['01/08', '02/08'], 'quantity' => [500, 480], 'value' => [12000.0, 11500.0]],
-        ], 200),
-        '*/dashboard/recent-orders*' => Http::response(['orders' => [
-            ['id' => 1, 'reference' => 'ORD001', 'total_paid' => 45.9, 'order_date' => '2026-08-13T10:00:00Z',
-                'customer' => ['firstname' => 'Jean', 'lastname' => 'Dupont']],
-        ]], 200),
-        '*/dashboard/low-stock*' => Http::response(['products' => [
-            ['id' => 1, 'name' => 'T-shirt bleu', 'quantity' => 2, 'low_stock_threshold' => 5],
-        ]], 200),
-        '*/dashboard/widgets*' => Http::response(['widgets' => $widgets ?? [
+        '*/dashboard/summary*' => Http::response(array_merge([
             'day' => 'today',
             'date' => today()->toDateString(),
-            'ca_forecast_percent' => 62.5,
-            'ca_forecast_predicted' => 800.0,
-            'avg_cart' => 45.0,
-            'avg_cart_comparison' => 40.0,
-            'avg_cart_change' => 12.5,
-            'new_customers' => 3,
-            'week_revenue' => 1200.0,
-            'week_trend' => 8.0,
-        ]], 200),
-        '*/dashboard/top-products*' => Http::response([
-            'day' => 'today',
-            'date' => today()->toDateString(),
-            'products' => $topProducts ?? [
+            'user' => ['id' => 1, 'first_name' => 'Mehdi', 'last_name' => 'M', 'name' => 'Mehdi M'],
+            'shops' => $shops ?: [
+                ['id' => 'shop-1', 'name' => 'Ma Boutique', 'sync_status' => 'idle', 'sync_error' => null, 'currency' => 'EUR', 'permissions' => []],
+            ],
+            'metrics' => sampleDashboardMetrics(),
+            'widgets' => $widgets ?? sampleDashboardWidgets(),
+            'insights' => ['synthesis' => null, 'items' => []],
+            'top_products' => $topProducts ?? [
                 ['product_id' => 7, 'name' => 'Chaise design', 'image_url' => 'https://example.test/chaise.jpg', 'category' => 'Mobilier', 'quantity' => 4, 'revenue' => 199.99],
             ],
-        ], 200),
+            'status' => ['health_check' => null, 'next_event' => null, 'last_sync_at' => null],
+            'charts' => [
+                'revenue_margin' => ['labels' => ['01/08', '02/08'], 'revenue' => [100.0, 250.0], 'margin' => [40.0, 90.0]],
+                'stock' => ['labels' => ['01/08', '02/08'], 'quantity' => [500, 480], 'value' => [12000.0, 11500.0]],
+            ],
+            'stock_depletion' => null,
+            'goals' => null,
+            'restock' => null,
+            'alert_stats' => null,
+            'hourly_revenue' => array_fill(0, 24, 0.0),
+            'revenue_at_risk' => null,
+        ], $overrides), 200),
         '*/forecasts*' => Http::response([
             'historical' => [
                 ['date' => '2026-08-01', 'revenue' => 100.0],
@@ -64,9 +85,6 @@ function fakeDashboardEndpoints(array $shops = [], ?array $widgets = null, ?arra
             ],
             'summary' => ['forecast_7d' => 1200.0, 'forecast_30d' => 5000.0, 'historical_7d' => 1100.0, 'historical_30d' => 4800.0, 'trend' => 'up', 'confidence' => 82],
         ], 200),
-        '*/shops*' => Http::response(['shops' => $shops ?: [
-            ['id' => 'shop-1', 'name' => 'Ma Boutique', 'sync_status' => 'idle', 'sync_error' => null],
-        ]], 200),
     ]);
 }
 
@@ -78,10 +96,7 @@ it('shows the dashboard tab bar and KPI data', function () {
         ->assertTabActive('Dashboard')
         ->assertSee('8 450') // revenue_period, formatted
         ->assertSee('96') // orders_period
-        ->assertSee('312') // customers_count
-        ->assertSee('Jean Dupont')
-        ->assertSee('T-shirt bleu')
-        ->assertElement('rect')
+        ->assertSee('Chaise design')
         // The embedded <native:forecast-section /> reads summary.confidence
         // from the real GET /forecasts shape (see fakeDashboardEndpoints'
         // '*/forecasts*' fixture) — asserts real data renders, not the "0%"
@@ -94,7 +109,7 @@ it('refetches data on pull-to-refresh', function () {
 
     Native::visit('/dashboard')->call('refresh');
 
-    Http::assertSentCount(15); // 7 dashboard + 1 forecast on mount, 7 dashboard on refresh (forecast doesn't refresh automatically)
+    Http::assertSentCount(3); // 1 summary + 1 forecast on mount, 1 summary on refresh (forecast doesn't refresh automatically)
 });
 
 it('is fully accessible', function () {
@@ -109,38 +124,10 @@ it('shows a generic error instead of crashing when the network is unavailable', 
     Native::visit('/dashboard')->assertSee('Connexion indisponible');
 });
 
-it('shows a generic error instead of crashing when the charts endpoint returns a 500', function () {
+it('shows the API error message instead of crashing when the summary endpoint returns a 500', function () {
     Http::fake([
-        '*/dashboard/charts*' => Http::response(['message' => 'Server Error'], 500),
-        '*/dashboard/metrics*' => Http::response(['metrics' => [
-            'revenue_today' => 320.5,
-            'orders_today' => 4,
-            'revenue_period' => 8450.0,
-            'orders_period' => 96,
-            'avg_order_value' => 88.02,
-            'products_count' => 214,
-            'low_stock_count' => 6,
-            'customers_count' => 312,
-        ]], 200),
-        '*/dashboard/recent-orders*' => Http::response(['orders' => [
-            ['id' => 1, 'reference' => 'ORD001', 'total_paid' => 45.9, 'order_date' => '2026-08-13T10:00:00Z',
-                'customer' => ['firstname' => 'Jean', 'lastname' => 'Dupont']],
-        ]], 200),
-        '*/dashboard/low-stock*' => Http::response(['products' => [
-            ['id' => 1, 'name' => 'T-shirt bleu', 'quantity' => 2, 'low_stock_threshold' => 5],
-        ]], 200),
-        '*/dashboard/widgets*' => Http::response(['widgets' => [
-            'day' => 'today', 'date' => today()->toDateString(), 'ca_forecast_percent' => 62.5,
-            'ca_forecast_predicted' => 800.0, 'avg_cart' => 45.0, 'avg_cart_comparison' => 40.0,
-            'avg_cart_change' => 12.5, 'new_customers' => 3, 'week_revenue' => 1200.0, 'week_trend' => 8.0,
-        ]], 200),
-        '*/dashboard/top-products*' => Http::response(['day' => 'today', 'date' => today()->toDateString(), 'products' => []], 200),
-        '*/forecasts*' => Http::response([
-            'historical' => [],
-            'forecasts' => [],
-            'summary' => [],
-        ], 200),
-        '*/shops*' => Http::response(['shops' => []], 200),
+        '*/dashboard/summary*' => Http::response(['message' => 'Server Error'], 500),
+        '*/forecasts*' => Http::response(['historical' => [], 'forecasts' => [], 'summary' => []], 200),
     ]);
 
     Native::visit('/dashboard')->assertSee('Server Error');
@@ -209,7 +196,7 @@ it('defaults to today and requests metrics with day=today when opened at or afte
     $screen = Native::visit('/dashboard');
 
     expect($screen->get('dayScope'))->toBe(0);
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/metrics')
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/summary')
         && ($request['day'] ?? null) === 'today');
 });
 
@@ -224,7 +211,7 @@ it('defaults to yesterday and requests metrics with day=yesterday when opened be
     $screen = Native::visit('/dashboard');
 
     expect($screen->get('dayScope'))->toBe(1);
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/metrics')
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/summary')
         && ($request['day'] ?? null) === 'yesterday');
 });
 
@@ -239,7 +226,7 @@ it('switches to yesterday and re-fetches metrics with day=yesterday', function (
     $screen->call('setDayScope', 1);
 
     expect($screen->get('dayScope'))->toBe(1);
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/metrics')
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/summary')
         && ($request['day'] ?? null) === 'yesterday');
 });
 
@@ -267,7 +254,7 @@ it('re-fetches metrics with day=yesterday when the on-device toggle fires a real
     $screen->fireEvent('dashboard-day-scope', $screen::EVENT_TAB_CHANGE, ['value' => 1]);
 
     expect($screen->get('dayScope'))->toBe(1);
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/metrics')
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/summary')
         && ($request['day'] ?? null) === 'yesterday');
 });
 
@@ -306,7 +293,7 @@ it('fetches widgets scoped to the current day and stores them', function () {
 
     $screen->call('setDayScope', 1);
 
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/widgets')
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/summary')
         && ($request['day'] ?? null) === 'yesterday');
 });
 
@@ -348,7 +335,7 @@ it('fetches and stores the top products for the current day', function () {
 
     $screen->call('setDayScope', 1);
 
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/top-products')
+    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/summary')
         && ($request['day'] ?? null) === 'yesterday');
 });
 
@@ -500,4 +487,112 @@ it('resets the selected bar index when the chart data is refreshed', function ()
     $screen->call('refresh');
 
     expect($screen->get('selectedBarIndex'))->toBeNull();
+});
+
+it('greets the member by first name', function () {
+    fakeDashboardEndpoints();
+
+    Native::visit('/dashboard')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-greeting' && str_contains($n['props']['text'] ?? '', 'Mehdi'));
+});
+
+it('hides the revenue tiles when the member cannot read the revenue page', function () {
+    fakeDashboardEndpoints(overrides: ['metrics' => null, 'widgets' => null]);
+
+    Native::visit('/dashboard')
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-hero')
+        ->assertMissingElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-period-revenue')
+        ->assertMissingElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-forecast-unavailable');
+});
+
+it('shows the day insights with their synthesis', function () {
+    fakeDashboardEndpoints(overrides: ['insights' => [
+        'synthesis' => 'Belle journée portée par le mobilier.',
+        'items' => [['tone' => 'positive', 'text' => 'CA en hausse de 12 %']],
+    ]]);
+
+    Native::visit('/dashboard')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-insights-synthesis')
+        ->assertElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-insight-0')
+        ->assertSee('CA en hausse de 12 %');
+});
+
+it('hides the insights card when there is nothing to report', function () {
+    fakeDashboardEndpoints();
+
+    Native::visit('/dashboard')
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-insights');
+});
+
+it('shows the ad spend and profit after ads when ads are connected', function () {
+    fakeDashboardEndpoints(widgets: array_merge(sampleDashboardWidgets(), ['ads' => [
+        'ad_spend' => 120.0, 'ad_spend_change' => null, 'profit_after_ads' => -30.0, 'profit_after_ads_change' => null,
+    ]]));
+
+    Native::visit('/dashboard')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-ad-spend' && str_contains($n['props']['text'] ?? '', '120'))
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-profit-after-ads' && str_contains($n['props']['text'] ?? '', '-30'));
+});
+
+it('hides the ads tiles when no ad account is connected', function () {
+    fakeDashboardEndpoints();
+
+    Native::visit('/dashboard')
+        ->assertMissingElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-ads');
+});
+
+it('shows the revenue at risk and the next commercial event', function () {
+    fakeDashboardEndpoints(overrides: [
+        'revenue_at_risk' => 540.0,
+        'status' => ['health_check' => null, 'next_event' => ['name' => 'Soldes d\'hiver', 'days' => 12], 'last_sync_at' => null],
+    ]);
+
+    Native::visit('/dashboard')
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-revenue-at-risk')
+        ->assertElement('row', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-next-event')
+        ->assertSee('540')
+        ->assertSee('J−12');
+});
+
+it('shows the lead sales goal progress', function () {
+    fakeDashboardEndpoints(overrides: ['goals' => [
+        ['name' => 'Décembre', 'metric' => 'revenue', 'currency' => 'EUR', 'current_period' => ['is_upcoming' => false, 'percent' => 64.0, 'actual' => 6400.0, 'target' => 10000.0]],
+    ]]);
+
+    Native::visit('/dashboard')
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-goal')
+        ->assertSee('Décembre');
+});
+
+it('remembers the chosen day for the rest of the day', function () {
+    Carbon::setTestNow(Carbon::parse('2026-08-14 15:00:00'));
+    fakeDashboardEndpoints();
+
+    Native::visit('/dashboard')->call('setDayScope', 1);
+
+    expect(Native::test(Dashboard::class)->get('dayScope'))->toBe(1);
+
+    Carbon::setTestNow(Carbon::parse('2026-08-15 15:00:00'));
+
+    expect(Native::test(Dashboard::class)->get('dayScope'))->toBe(0);
+});
+
+it('hides the forecast section when the member cannot read forecasts', function () {
+    LocalState::current()->update(['shop_id' => 'shop-1']);
+    fakeDashboardEndpoints([
+        ['id' => 'shop-1', 'name' => 'Ma Boutique', 'sync_status' => 'idle', 'sync_error' => null, 'currency' => 'EUR', 'permissions' => ['forecasting' => 'none']],
+    ]);
+
+    Native::visit('/dashboard')
+        ->assertMissingElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'forecast-confidence');
+});
+
+it('formats amounts in the shop currency', function () {
+    LocalState::current()->update(['shop_id' => 'shop-1']);
+    fakeDashboardEndpoints([
+        ['id' => 'shop-1', 'name' => 'My Shop', 'sync_status' => 'idle', 'sync_error' => null, 'currency' => 'GBP', 'permissions' => []],
+    ]);
+
+    Native::visit('/dashboard')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-period-revenue' && str_starts_with($n['props']['text'] ?? '', '£'));
 });
