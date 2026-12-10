@@ -7,15 +7,32 @@ use App\Services\LumexioApi;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 
+/**
+ * Stock-tracked products and variants at or under their low-stock threshold, lowest stock
+ * first, with the shop's stock counts and valuation. Untracked products are left out by the
+ * API.
+ */
 class StockAlertsTab extends NativeComponent
 {
     use HandlesApiErrors;
 
+    private const PER_PAGE = 50;
+
+    /** @var array{total: int, low_stock: int, out_of_stock: int} */
     public array $stats = ['total' => 0, 'low_stock' => 0, 'out_of_stock' => 0];
 
-    public array $alerts = [];
+    /** @var array{total_value: float|int, total_quantity: int}|null */
+    public ?array $valuation = null;
 
-    public ?bool $unreadOnly = null;
+    /** all | low | out */
+    public string $filter = 'all';
+
+    /** @var list<array{id: int, type: string, name: string, reference: ?string, quantity: int, low_stock_threshold: int}> */
+    public array $items = [];
+
+    public int $currentPage = 1;
+
+    public int $lastPage = 1;
 
     public function mount(): void
     {
@@ -28,37 +45,49 @@ class StockAlertsTab extends NativeComponent
 
         $overview = $this->callApi(fn () => app(LumexioApi::class)->get('/alerts/stock-overview'));
         $this->stats = $overview['stats'] ?? $this->stats;
+        $this->valuation = $overview['valuation'] ?? $this->valuation;
 
-        $query = $this->unreadOnly !== null ? ['is_read' => ! $this->unreadOnly] : [];
-        $alertsData = $this->callApi(fn () => app(LumexioApi::class)->get('/alerts', array_merge($query, ['type' => 'stock_low', 'per_page' => 50])));
-        $this->alerts = $alertsData['alerts'] ?? [];
+        $this->items = [];
+        $this->loadPage(1);
     }
 
-    public function toggleUnreadOnly(): void
+    public function setFilter(string $filter): void
     {
-        $this->unreadOnly = $this->unreadOnly === true ? null : true;
-        $this->refresh();
+        $this->filter = in_array($filter, ['all', 'low', 'out'], true) ? $filter : 'all';
+        $this->resetApiError();
+        $this->items = [];
+        $this->loadPage(1);
     }
 
-    public function markAsRead(int $alertId): void
+    public function loadMore(): void
     {
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/'.$alertId.'/read'));
-
-        if ($result !== null) {
-            $this->alerts = collect($this->alerts)
-                ->map(fn ($a) => $a['id'] === $alertId ? array_merge($a, ['is_read' => true]) : $a)
-                ->values()
-                ->all();
+        if ($this->currentPage < $this->lastPage) {
+            $this->loadPage($this->currentPage + 1);
         }
     }
 
-    public function markAllAsRead(): void
+    public function select(string $type, int $id): void
     {
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/read-all'));
+        $item = collect($this->items)->first(fn (array $i): bool => $i['type'] === $type && $i['id'] === $id);
 
-        if ($result !== null) {
-            $this->refresh();
+        $this->emit('select-item', $type, $id, $item);
+    }
+
+    private function loadPage(int $page): void
+    {
+        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/alerts/low-stock-items', [
+            'filter' => $this->filter,
+            'page' => $page,
+            'per_page' => self::PER_PAGE,
+        ]));
+
+        if ($data === null) {
+            return;
         }
+
+        $this->items = [...$this->items, ...($data['items'] ?? [])];
+        $this->currentPage = (int) ($data['pagination']['current_page'] ?? $page);
+        $this->lastPage = (int) ($data['pagination']['last_page'] ?? $page);
     }
 
     public function render(): View

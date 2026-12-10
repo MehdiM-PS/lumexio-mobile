@@ -29,9 +29,13 @@
                     <text class="text-base font-semibold text-theme-on-surface">{{ $item['name'] }}</text>
                     <row class="w-full justify-between">
                         <text class="text-sm text-theme-on-surface-variant">{{ $item['reference'] }}</text>
-                        <text class="text-sm font-medium {{ $item['quantity'] <= 0 ? 'text-theme-destructive' : ($item['quantity'] <= $item['low_stock_threshold'] ? 'text-theme-accent' : 'text-theme-on-surface') }}">
-                            {{ $item['quantity'] }} / {{ $item['low_stock_threshold'] }}
-                        </text>
+                        @if ($item['tracks_stock'] ?? true)
+                            <text class="text-sm font-semibold {{ $item['quantity'] <= 0 ? 'text-theme-destructive' : ($item['quantity'] <= $item['low_stock_threshold'] ? 'text-theme-accent' : 'text-theme-on-surface') }}">
+                                {{ $item['quantity'] }} / {{ $item['low_stock_threshold'] }}
+                            </text>
+                        @else
+                            <text ref="stock-item-{{ $item['type'] }}-{{ $item['id'] }}-untracked" class="text-sm text-theme-on-surface-variant">Non suivi</text>
+                        @endif
                     </row>
                 </pressable>
             @empty

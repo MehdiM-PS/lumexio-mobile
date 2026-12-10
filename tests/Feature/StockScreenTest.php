@@ -6,7 +6,7 @@ use Native\Mobile\Testing\Native;
 it('shows the tab bar with a Stock tab', function () {
     Http::fake([
         '*/alerts/stock-overview*' => Http::response(['stats' => ['total' => 0, 'low_stock' => 0, 'out_of_stock' => 0], 'valuation' => ['total_value' => 0, 'total_quantity' => 0]], 200),
-        '*/alerts*' => Http::response(['alerts' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
+        '*/alerts/low-stock-items*' => Http::response(['items' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
         '*/products/variants*' => Http::response(['variants' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
         '*/products*' => Http::response(['products' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
     ]);
@@ -17,10 +17,10 @@ it('shows the tab bar with a Stock tab', function () {
         ->assertTabActive('Stock');
 });
 
-it('shows the products tab by default and switches to alerts', function () {
+it('shows the products tab by default and switches to the low-stock tab', function () {
     Http::fake([
         '*/alerts/stock-overview*' => Http::response(['stats' => ['total' => 0, 'low_stock' => 0, 'out_of_stock' => 0], 'valuation' => ['total_value' => 0, 'total_quantity' => 0]], 200),
-        '*/alerts*' => Http::response(['alerts' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
+        '*/alerts/low-stock-items*' => Http::response(['items' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
         '*/products/variants*' => Http::response(['variants' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
         '*/products*' => Http::response(['products' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
     ]);
@@ -28,13 +28,13 @@ it('shows the products tab by default and switches to alerts', function () {
     Native::visit('/stock')
         ->assertSee('Aucun produit trouvé.')
         ->set('activeTab', 1)
-        ->assertSee('Aucune alerte.');
+        ->assertSee('Aucun produit en stock bas.');
 });
 
 it('switches to the suppliers tab and mounts the nested StockSuppliersTab', function () {
     Http::fake([
         '*/alerts/stock-overview*' => Http::response(['stats' => ['total' => 0, 'low_stock' => 0, 'out_of_stock' => 0], 'valuation' => ['total_value' => 0, 'total_quantity' => 0]], 200),
-        '*/alerts*' => Http::response(['alerts' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
+        '*/alerts/low-stock-items*' => Http::response(['items' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
         '*/products/variants*' => Http::response(['variants' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
         '*/products*' => Http::response(['products' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 50, 'total' => 0]], 200),
         '*/supplier-orders*' => Http::response(['orders' => ['data' => [], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 20, 'total' => 0]], 'stats' => ['total' => 0, 'pending' => 0, 'pending_value' => 0.0, 'received_month' => 0]], 200),

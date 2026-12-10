@@ -145,3 +145,11 @@ it('wraps the entire screen in a refreshable element, not just the list', functi
         ->assertElement('chip', fn (array $n): bool => ($n['props']['label'] ?? null) === 'Tous')
         ->assertElement('pressable');
 });
+
+it('shows untracked products as not tracked rather than out of stock', function () {
+    fakeStockEndpoints(products: [stockProduct(['id' => 8, 'name' => 'Carte cadeau', 'quantity' => 0, 'tracks_stock' => false])], variants: []);
+
+    Native::test(StockProductsTab::class)
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'stock-item-product-8-untracked')
+        ->assertDontSee('0 / 5');
+});

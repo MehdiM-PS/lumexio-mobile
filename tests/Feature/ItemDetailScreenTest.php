@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\LocalState;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
 
@@ -59,7 +60,7 @@ it('hides edit controls for a variant', function () {
         // a fragment of it risks the exact substring-collision bug found in Task 2
         // (StockProductsTabTest) — asserting on the note's own `ref` sidesteps that.
         ->assertElement('text', fn (array $node): bool => ($node['ref'] ?? null) === 'variant-readonly-note')
-        ->assertSee("n'est pas disponible pour les déclinaisons");
+        ->assertSee('se règlent sur le produit, pas sur la déclinaison');
 });
 
 it('saves a new threshold', function () {
@@ -96,7 +97,7 @@ it('shows a generic error and keeps the prior value when saving the threshold fa
 
 it('saves a new supplier lead time', function () {
     fakeStockHistory();
-    Http::fake(['*/products/1/lead-time' => Http::response(['message' => 'Délai mis à jour', 'product' => ['supplier_lead_time_days' => 14]], 200)]);
+    Http::fake(['*/products/1/lead-time' => Http::response(['message' => 'Délai mis à jour', 'product' => ['supplier_lead_time_days' => 14, 'own_supplier_lead_time_days' => 14, 'lead_time_follows_supplier' => false]], 200)]);
 
     $screen = Native::visit('/stock/item/product/1', data: ['item' => ['type' => 'product', 'id' => 1, 'name' => 'T-shirt', 'reference' => 'TS-1', 'quantity' => 10, 'low_stock_threshold' => 5, 'supplier_lead_time_days' => 7]])
         ->set('leadTimeInput', '14')
@@ -109,7 +110,7 @@ it('shows a generic error and keeps the prior value when saving the lead time fa
     fakeStockHistory();
     Http::fake(['*/products/1/lead-time' => Http::response(['message' => 'Erreur de validation.', 'errors' => ['supplier_lead_time_days' => ['Invalide.']]], 422)]);
 
-    $screen = Native::visit('/stock/item/product/1', data: ['item' => ['type' => 'product', 'id' => 1, 'name' => 'T-shirt', 'reference' => 'TS-1', 'quantity' => 10, 'low_stock_threshold' => 5, 'supplier_lead_time_days' => 7]])
+    $screen = Native::visit('/stock/item/product/1', data: ['item' => ['type' => 'product', 'id' => 1, 'name' => 'T-shirt', 'reference' => 'TS-1', 'quantity' => 10, 'low_stock_threshold' => 5, 'supplier_lead_time_days' => 7, 'own_supplier_lead_time_days' => 7, 'lead_time_follows_supplier' => false]])
         ->set('leadTimeInput', '14')
         ->call('saveLeadTime');
 
@@ -336,4 +337,82 @@ it('resets the selected bar index when stock history is reloaded', function () {
     $screen->call('loadHistory');
 
     expect($screen->get('selectedBarIndex'))->toBeNull();
+});
+
+it('leaves the lead time input empty when the product follows its supplier, and shows the inherited delay', function () {
+    fakeStockHistory();
+
+    Native::visit('/stock/item/product/1', data: ['item' => [
+        'type' => 'product', 'id' => 1, 'name' => 'T-shirt', 'quantity' => 10, 'low_stock_threshold' => 5,
+        'supplier_lead_time_days' => 21, 'own_supplier_lead_time_days' => null, 'lead_time_follows_supplier' => true,
+    ]])
+        ->assertSet('leadTimeInput', '')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'item-lead-time' && str_contains($n['props']['text'] ?? '', '21 j (délai du fournisseur)'));
+});
+
+it('sends null to follow the supplier again when the lead time input is cleared', function () {
+    fakeStockHistory();
+    Http::fake(['*/products/1/lead-time' => Http::response(['product' => ['supplier_lead_time_days' => 15, 'own_supplier_lead_time_days' => null, 'lead_time_follows_supplier' => true]], 200)]);
+
+    $screen = Native::visit('/stock/item/product/1', data: ['item' => ['type' => 'product', 'id' => 1, 'name' => 'T-shirt', 'quantity' => 10, 'low_stock_threshold' => 5, 'supplier_lead_time_days' => 7, 'own_supplier_lead_time_days' => 7]])
+        ->set('leadTimeInput', '')
+        ->call('saveLeadTime');
+
+    Http::assertSent(fn ($request) => $request->method() === 'PATCH' && str_ends_with((string) $request->url(), '/products/1/lead-time') && array_key_exists('supplier_lead_time_days', $request->data()) && $request['supplier_lead_time_days'] === null);
+    expect($screen->get('item')['supplier_lead_time_days'])->toBe(15);
+    $screen->assertSet('leadTimeInput', '');
+});
+
+it('saves the minimum order quantity and pack size', function () {
+    fakeStockHistory();
+    Http::fake(['*/products/1/order-terms' => Http::response(['product' => ['min_order_quantity' => 12, 'pack_size' => 6]], 200)]);
+
+    $screen = Native::visit('/stock/item/product/1', data: ['item' => ['type' => 'product', 'id' => 1, 'name' => 'T-shirt', 'quantity' => 10, 'low_stock_threshold' => 5]])
+        ->assertElement('button', fn (array $n): bool => ($n['ref'] ?? null) === 'save-order-terms' && ($n['props']['on_press'] ?? null) === callbackIdFor('saveOrderTerms'))
+        ->set('minOrderQuantityInput', '12')
+        ->set('packSizeInput', '6')
+        ->call('saveOrderTerms');
+
+    Http::assertSent(fn ($request) => $request->method() === 'PATCH' && str_ends_with((string) $request->url(), '/products/1/order-terms') && $request['min_order_quantity'] === 12 && $request['pack_size'] === 6);
+    expect($screen->get('item')['min_order_quantity'])->toBe(12)
+        ->and($screen->get('item')['pack_size'])->toBe(6);
+});
+
+it('hides the edit controls when the member can only read the stock page', function () {
+    fakeStockHistory();
+    LocalState::current()->update(['shop_permissions' => ['stock' => 'read']]);
+
+    Native::visit('/stock/item/product/1', data: ['item' => ['type' => 'product', 'id' => 1, 'name' => 'T-shirt', 'quantity' => 10, 'low_stock_threshold' => 5]])
+        ->assertMissingElement('outlined_text_input', fn (array $n): bool => ($n['ref'] ?? null) === 'threshold-input');
+});
+
+it('shows an untracked product as not tracked instead of a stock figure', function () {
+    fakeStockHistory();
+
+    Native::visit('/stock/item/product/1', data: ['item' => ['type' => 'product', 'id' => 1, 'name' => 'Carte cadeau', 'quantity' => 0, 'low_stock_threshold' => 0, 'tracks_stock' => false]])
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'item-stock-untracked')
+        ->assertMissingElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'item-stock');
+});
+
+it('shows the period totals, the days with movements and the supplier receptions', function () {
+    Http::fake(['*/products/stock-history*' => Http::response([
+        'history' => [
+            ['date' => '2026-12-10', 'date_formatted' => '10/12', 'quantity' => 30, 'quantity_sold' => 2, 'variation' => 20, 'is_today' => true, 'opening_quantity' => 10, 'restocked_quantity' => 22, 'other_out_quantity' => 0, 'closing_quantity' => 30, 'receptions' => [['public_id' => 'so-uuid', 'reference' => 'CF-0042']]],
+            ['date' => '2026-12-09', 'date_formatted' => '09/12', 'quantity' => 10, 'quantity_sold' => 0, 'variation' => 0, 'is_today' => false, 'opening_quantity' => 10, 'restocked_quantity' => 0, 'other_out_quantity' => 0, 'closing_quantity' => 10, 'receptions' => []],
+            ['date' => '2026-12-08', 'date_formatted' => '08/12', 'quantity' => null, 'quantity_sold' => 0, 'variation' => null, 'is_today' => false, 'opening_quantity' => null, 'restocked_quantity' => null, 'other_out_quantity' => null, 'closing_quantity' => null, 'receptions' => []],
+        ],
+        'totals' => ['opening_quantity' => null, 'quantity_sold' => 2, 'restocked_quantity' => 22, 'restock_days' => 1, 'other_out_quantity' => 0, 'closing_quantity' => 30, 'variation' => null],
+    ], 200)]);
+
+    $screen = Native::visit('/stock/item/product/1', data: ['item' => ['type' => 'product', 'id' => 1, 'name' => 'T-shirt', 'quantity' => 30, 'low_stock_threshold' => 5]])
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'stock-history-total-sold' && ($n['props']['text'] ?? null) === '2')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'stock-history-total-restock' && ($n['props']['text'] ?? null) === '22')
+        ->assertElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'stock-history-day-2026-12-10')
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'stock-history-day-2026-12-09')
+        ->assertElement('pressable', fn (array $n): bool => ($n['ref'] ?? null) === 'stock-history-reception-so-uuid' && ($n['on_press'] ?? null) === callbackIdFor("openReception('so-uuid')"))
+        ->assertSee('Réassort +22');
+
+    expect($screen->get('historyQuantities'))->toBe([null, 10, 30]);
+
+    $screen->call('openReception', 'so-uuid')->assertNavigatedTo('/supplier-orders/so-uuid');
 });
