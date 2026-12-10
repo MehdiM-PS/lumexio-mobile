@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\LocalState;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
 
@@ -42,4 +43,16 @@ it('shows the open tab by default and switches to actioned and rejected', functi
         ->assertSee('Aucune recommandation traitée.')
         ->set('activeTab', 2)
         ->assertSee('Aucune recommandation rejetée.');
+});
+
+it('hides the tabs of pages the member cannot read', function () {
+    fakeRecommendationsScreenEndpoints();
+    LocalState::current()->update(['shop_permissions' => ['stock' => 'none', 'orders' => 'read', 'recommendations' => 'edit', 'alerts' => 'none']]);
+
+    Native::visit('/recommendations')
+        ->assertHasTab('Dashboard')
+        ->assertHasTab('Commandes')
+        ->assertHasTab('Recommandations')
+        ->assertMissingElement('bottom_nav_item', fn (array $n): bool => ($n['props']['label'] ?? null) === 'Stock')
+        ->assertMissingElement('bottom_nav_item', fn (array $n): bool => ($n['props']['label'] ?? null) === 'Alertes');
 });

@@ -9,13 +9,20 @@ class AuthService
 {
     public function __construct(private LumexioApi $api) {}
 
-    public function login(string $email, string $password, string $deviceName): array
+    /**
+     * Signs in and stores the token. With two-factor authentication on, the API refuses the
+     * first attempt (TwoFactorRequiredApiException): send the same credentials again with the
+     * authenticator `code` or a `recovery_code`.
+     */
+    public function login(string $email, string $password, string $deviceName, ?string $code = null, ?string $recoveryCode = null): array
     {
-        $data = $this->api->post('/auth/login', [
+        $data = $this->api->post('/auth/login', array_filter([
             'email' => $email,
             'password' => $password,
             'device_name' => $deviceName,
-        ]);
+            'code' => $code,
+            'recovery_code' => $recoveryCode,
+        ], fn (?string $value): bool => filled($value)));
 
         $token = $data['token'] ?? throw new ServerErrorApiException('Une erreur est survenue. Réessaie plus tard.');
         $user = $data['user'] ?? throw new ServerErrorApiException('Une erreur est survenue. Réessaie plus tard.');
