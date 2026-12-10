@@ -96,14 +96,9 @@ trait HasHeaderChrome
         $state = LocalState::current();
         $shop = collect($this->switcherShops)->firstWhere('id', $shopId);
 
-        $state->update([
-            'shop_id' => $shopId,
-            // Falls back to the previously-cached name rather than blanking
-            // the header when the shop can't be resolved — same convention
-            // Dashboard::refresh() uses for this field.
-            'active_shop_name' => $shop['name'] ?? $state->active_shop_name,
-            'active_shop_currency' => $shop['currency'] ?? $state->active_shop_currency,
-        ]);
+        // Falls back to the previously-cached name and currency rather than
+        // blanking the header when the shop can't be resolved.
+        $state->rememberShop($shop ?? ['id' => $shopId]);
 
         $this->closeShopSwitcher();
         $this->replace('/dashboard')->transition(Transition::Fade);

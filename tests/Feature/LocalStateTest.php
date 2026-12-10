@@ -66,3 +66,12 @@ it('clears the cached header fields on logout, not just token and shop', functio
     expect($fresh->active_shop_name)->toBeNull()
         ->and($fresh->unread_alert_count)->toBe(0);
 });
+
+it('clears the shop permissions on logout', function () {
+    LocalState::current()->update(['shop_permissions' => ['stock' => 'none']]);
+
+    LocalState::current()->clearToken();
+
+    expect(LocalState::current()->fresh()->shop_permissions)->toBeNull()
+        ->and(LocalState::current()->canRead('stock'))->toBeTrue();
+});

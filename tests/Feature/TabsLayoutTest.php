@@ -133,3 +133,26 @@ it('roots the owning tab at the shown section so iOS draws it', function (string
     'Stock › Commandes fournisseurs' => [SupplierOrders::class, 2, '/stock/supplier-orders'],
     'Ventes root' => [Sales::class, 1, '/sales'],
 ]);
+
+it('hides the tabs of pages the member\'s shop role cannot read', function () {
+    fakeTabsLayoutEndpoints();
+    LocalState::current()->update(['shop_permissions' => [
+        'revenue' => 'none', 'orders' => 'none', 'customer_segments' => 'none', 'abandoned_carts' => 'none', 'goals' => 'none', 'acquisition' => 'none',
+        'stock' => 'read', 'forecasting' => 'none', 'recommendations' => 'edit',
+    ]]);
+    $screen = Native::test(Dashboard::class);
+
+    $labels = collect((new TabsLayout)->tabBar($screen->instance())->tabElements())
+        ->map(fn ($tab) => $tab->getResolvedProps(new CallbackRegistry)['label'] ?? null)
+        ->all();
+
+    expect($labels)->toBe(['Accueil', 'Stock', 'Actions']);
+});
+
+it('keeps the Ventes tab while the member can read any sales page', function () {
+    fakeTabsLayoutEndpoints();
+    LocalState::current()->update(['shop_permissions' => ['revenue' => 'none', 'orders' => 'read']]);
+    $screen = Native::test(Dashboard::class);
+
+    expect((new TabsLayout)->tabBar($screen->instance())->tabElements())->toHaveCount(5);
+});

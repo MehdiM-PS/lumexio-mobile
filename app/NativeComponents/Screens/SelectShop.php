@@ -68,11 +68,7 @@ class SelectShop extends NativeComponent
     {
         $shop = collect($this->shops)->firstWhere('id', $shopId);
 
-        LocalState::current()->update(array_filter([
-            'shop_id' => $shopId,
-            'active_shop_name' => $shop['name'] ?? null,
-            'active_shop_currency' => $shop['currency'] ?? null,
-        ]));
+        LocalState::current()->rememberShop($shop ?? ['id' => $shopId]);
 
         $this->replace('/dashboard');
     }

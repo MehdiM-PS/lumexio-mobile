@@ -2,10 +2,11 @@
 
 namespace App\NativeComponents\Concerns;
 
+use App\Exceptions\Api\AccessDeniedApiException;
 use App\Exceptions\Api\NetworkUnavailableApiException;
-use App\Exceptions\Api\ProRequiredApiException;
 use App\Exceptions\Api\RateLimitedApiException;
 use App\Exceptions\Api\ServerErrorApiException;
+use App\Exceptions\Api\ShopLockedApiException;
 use App\Exceptions\Api\UnauthenticatedApiException;
 use App\Exceptions\Api\ValidationApiException;
 use App\Services\LumexioApi;
@@ -64,9 +65,11 @@ trait HandlesApiErrors
             $this->replace('/login');
         } catch (ValidationApiException $e) {
             $this->lastApiError = collect($e->errors)->flatten()->first() ?? $e->getMessage();
-        } catch (ProRequiredApiException $e) {
+        } catch (AccessDeniedApiException $e) {
             $this->lastApiError = $e->getMessage();
             Dialog::toast($e->getMessage());
+        } catch (ShopLockedApiException $e) {
+            $this->lastApiError = $e->getMessage();
         } catch (RateLimitedApiException $e) {
             $this->lastApiError = $e->getMessage();
             Dialog::toast($e->getMessage());

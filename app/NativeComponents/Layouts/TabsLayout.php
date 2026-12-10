@@ -54,6 +54,12 @@ class TabsLayout extends NativeLayout
         Suppliers::class => '/stock/suppliers',
     ];
 
+    /** Web page permissions behind the Ventes tab: shown when the member can open any of them. */
+    public const SALES_PAGES = ['revenue', 'orders', 'customer_segments', 'abandoned_carts', 'goals', 'acquisition'];
+
+    /** Web page permissions behind the Stock tab. */
+    public const STOCK_PAGES = ['stock', 'restock', 'supplier_orders', 'suppliers', 'stock_depletion'];
+
     public function tabBar(NativeComponent $screen): ?TabBar
     {
         $openRecommendationCount = LocalState::current()->open_recommendation_count;
@@ -66,13 +72,28 @@ class TabsLayout extends NativeLayout
         $section = self::SECTION_URIS[$screen::class] ?? '';
         $tabUrl = fn (string $root) => str_starts_with($section, $root.'/') ? $section : $root;
 
-        return TabBar::make()
+        $state = LocalState::current();
+        $tabBar = TabBar::make()
             ->activeColor(theme('primary'))
-            ->add(Tab::link('Accueil', '/dashboard', ios: Ios::GaugeWithDotsNeedle33percent, android: AndroidOutlined::Home))
-            ->add(Tab::link('Ventes', $tabUrl('/sales'), ios: Ios::ChartBarXaxis, android: AndroidOutlined::BarChart))
-            ->add(Tab::link('Stock', $tabUrl('/stock'), ios: Ios::Square3Layers3d, android: AndroidOutlined::Inventory2))
-            ->add(Tab::link('Prévisions', '/forecasts', ios: Ios::ChartLineUptrendXyaxis, android: AndroidOutlined::ShowChart))
-            ->add($actionsTab);
+            ->add(Tab::link('Accueil', '/dashboard', ios: Ios::GaugeWithDotsNeedle33percent, android: AndroidOutlined::Home));
+
+        if ($state->canReadAny(self::SALES_PAGES)) {
+            $tabBar->add(Tab::link('Ventes', $tabUrl('/sales'), ios: Ios::ChartBarXaxis, android: AndroidOutlined::BarChart));
+        }
+
+        if ($state->canReadAny(self::STOCK_PAGES)) {
+            $tabBar->add(Tab::link('Stock', $tabUrl('/stock'), ios: Ios::Square3Layers3d, android: AndroidOutlined::Inventory2));
+        }
+
+        if ($state->canRead('forecasting')) {
+            $tabBar->add(Tab::link('Prévisions', '/forecasts', ios: Ios::ChartLineUptrendXyaxis, android: AndroidOutlined::ShowChart));
+        }
+
+        if ($state->canRead('recommendations')) {
+            $tabBar->add($actionsTab);
+        }
+
+        return $tabBar;
     }
 
     public function usesNativeChrome(): bool

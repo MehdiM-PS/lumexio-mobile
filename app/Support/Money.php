@@ -15,7 +15,8 @@ class Money
         'EUR' => '€',
         'GBP' => '£',
         'USD' => '$',
-        'CAD' => 'CA$',
+        'CAD' => '$',
+        'CHF' => 'CHF',
     ];
 
     public static function symbol(?string $currency = null): string
@@ -25,8 +26,18 @@ class Money
         return self::SYMBOLS[strtoupper((string) $currency)] ?? (string) $currency;
     }
 
+    /** Currencies whose symbol goes before the amount, as the web's App\Support\Currency. */
+    private const PREFIXED = ['GBP', 'USD', 'CAD'];
+
     public static function format(float|int|string|null $amount, int $decimals = 2): string
     {
-        return number_format((float) $amount, $decimals, ',', ' ').' '.self::symbol();
+        $number = number_format((float) $amount, $decimals, ',', ' ');
+        $currency = strtoupper((string) LocalState::current()->active_shop_currency);
+
+        if (in_array($currency, self::PREFIXED, true)) {
+            return self::symbol().$number;
+        }
+
+        return $number.' '.self::symbol();
     }
 }

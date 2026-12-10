@@ -1,9 +1,11 @@
 <?php
 
+use App\Exceptions\Api\AccessDeniedApiException;
 use App\Exceptions\Api\NetworkUnavailableApiException;
-use App\Exceptions\Api\ProRequiredApiException;
 use App\Exceptions\Api\RateLimitedApiException;
 use App\Exceptions\Api\ServerErrorApiException;
+use App\Exceptions\Api\ShopLockedApiException;
+use App\Exceptions\Api\TwoFactorRequiredApiException;
 use App\Exceptions\Api\UnauthenticatedApiException;
 use App\Exceptions\Api\ValidationApiException;
 use App\Models\LocalState;
@@ -60,11 +62,35 @@ it('throws UnauthenticatedApiException on a 401 response', function () {
     app(LumexioApi::class)->get('/dashboard/metrics');
 })->throws(UnauthenticatedApiException::class);
 
-it('throws ProRequiredApiException on a 403 response with the API message', function () {
+it('throws AccessDeniedApiException on a 403 response with the API message', function () {
     Http::fake(['*' => Http::response(['message' => 'Fonctionnalité Pro requise.'], 403)]);
 
     app(LumexioApi::class)->get('/forecasts');
-})->throws(ProRequiredApiException::class, 'Fonctionnalité Pro requise.');
+})->throws(AccessDeniedApiException::class, 'Fonctionnalité Pro requise.');
+
+it('throws ShopLockedApiException on a 402 response with the API message', function () {
+    Http::fake(['*' => Http::response(['message' => "L'accès à cette boutique est suspendu."], 402)]);
+
+    app(LumexioApi::class)->get('/dashboard/metrics');
+})->throws(ShopLockedApiException::class, "L'accès à cette boutique est suspendu.");
+
+it('throws TwoFactorRequiredApiException when the login asks for a two-factor code', function () {
+    Http::fake(['*' => Http::response([
+        'message' => 'Un code de vérification en deux étapes est requis.',
+        'errors' => ['code' => ['Un code de vérification en deux étapes est requis.']],
+        'two_factor_required' => true,
+    ], 422)]);
+
+    app(LumexioApi::class)->post('/auth/login', ['email' => 'x', 'password' => 'y', 'device_name' => 'z']);
+})->throws(TwoFactorRequiredApiException::class, 'Un code de vérification en deux étapes est requis.');
+
+it('asks the API for French content', function () {
+    Http::fake(['*' => Http::response(['user' => ['id' => 1]], 200)]);
+
+    app(LumexioApi::class)->get('/auth/me');
+
+    Http::assertSent(fn ($request) => $request->hasHeader('Accept-Language', 'fr'));
+});
 
 it('throws ValidationApiException on a 422 response and exposes field errors', function () {
     Http::fake(['*' => Http::response([

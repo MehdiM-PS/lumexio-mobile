@@ -10,12 +10,13 @@ class LocalState extends Model
 {
     protected $table = 'local_state';
 
-    protected $fillable = ['token', 'shop_id', 'active_shop_name', 'active_shop_currency', 'unread_alert_count', 'open_recommendation_count', 'push_token'];
+    protected $fillable = ['token', 'shop_id', 'active_shop_name', 'active_shop_currency', 'unread_alert_count', 'open_recommendation_count', 'push_token', 'shop_permissions'];
 
     protected function casts(): array
     {
         return [
             'token' => 'encrypted',
+            'shop_permissions' => 'array',
         ];
     }
 
@@ -54,6 +55,46 @@ class LocalState extends Model
             'unread_alert_count' => 0,
             'open_recommendation_count' => 0,
             'push_token' => null,
+            'shop_permissions' => null,
         ]);
+    }
+
+    /**
+     * Makes $shop (a ShopResource) the active shop, keeping its name, currency and the
+     * member's page permissions for the screens to read offline.
+     *
+     * @param  array<string, mixed>  $shop
+     */
+    public function rememberShop(array $shop): void
+    {
+        $this->update([
+            'shop_id' => $shop['id'],
+            'active_shop_name' => $shop['name'] ?? $this->active_shop_name,
+            'active_shop_currency' => $shop['currency'] ?? $this->active_shop_currency,
+            'shop_permissions' => is_array($shop['permissions'] ?? null) ? $shop['permissions'] : null,
+        ]);
+    }
+
+    /**
+     * Whether the member's shop role can open $page (a web ShopPage value). Unknown
+     * permissions (older API, no shop yet) never hide anything: the API still answers 403.
+     */
+    public function canRead(string $page): bool
+    {
+        return ($this->shop_permissions[$page] ?? null) !== 'none';
+    }
+
+    /** Whether the member's shop role can change data on $page. */
+    public function canEdit(string $page): bool
+    {
+        $level = $this->shop_permissions[$page] ?? null;
+
+        return $level === null || $level === 'edit';
+    }
+
+    /** @param  list<string>  $pages */
+    public function canReadAny(array $pages): bool
+    {
+        return collect($pages)->contains(fn (string $page): bool => $this->canRead($page));
     }
 }

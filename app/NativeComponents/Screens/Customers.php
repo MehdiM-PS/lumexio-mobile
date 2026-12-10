@@ -2,7 +2,7 @@
 
 namespace App\NativeComponents\Screens;
 
-use App\Exceptions\Api\ProRequiredApiException;
+use App\Exceptions\Api\AccessDeniedApiException;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\Services\LumexioApi;
@@ -106,7 +106,7 @@ class Customers extends NativeComponent
         $gated = function (callable $call) {
             try {
                 return $call();
-            } catch (ProRequiredApiException) {
+            } catch (AccessDeniedApiException) {
                 $this->locked = true;
 
                 return null;
@@ -129,7 +129,7 @@ class Customers extends NativeComponent
         $this->churn = $this->callApi(function () {
             try {
                 return app(LumexioApi::class)->get('/churn', array_filter(['risk' => $this->risk === 'all' ? null : $this->risk]));
-            } catch (ProRequiredApiException) {
+            } catch (AccessDeniedApiException) {
                 return null;
             }
         });

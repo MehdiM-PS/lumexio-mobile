@@ -2,7 +2,7 @@
 
 namespace App\NativeComponents\Screens;
 
-use App\Exceptions\Api\ProRequiredApiException;
+use App\Exceptions\Api\AccessDeniedApiException;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\NativeComponents\Concerns\LoadsFromCache;
@@ -90,7 +90,7 @@ class Sales extends NativeComponent
             'segments' => ['/segments/stats'],
         ]);
         // Segments are a paid feature: a plan without them shows no card, not an error.
-        if ($r['segments'] instanceof ProRequiredApiException) {
+        if ($r['segments'] instanceof AccessDeniedApiException) {
             $r['segments'] = ['segments' => null];
         }
         ['me' => $me, 'revenue' => $data, 'segments' => $segments] = array_map(

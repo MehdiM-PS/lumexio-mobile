@@ -39,7 +39,7 @@ it('formats the reorder cost in the active shop currency', function () {
     LocalState::current()->update(['active_shop_currency' => 'GBP']);
     Http::fake(['*/restock*' => Http::response(['suggestions' => [sampleRestockItem()]], 200)]);
 
-    Native::test(StockRestockTab::class)->assertSee('110,00 £');
+    Native::test(StockRestockTab::class)->assertSee('£110,00');
 });
 
 it('sends the selected urgency to the API', function () {

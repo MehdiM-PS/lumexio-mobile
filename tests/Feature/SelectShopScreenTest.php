@@ -156,3 +156,19 @@ it('refetches shops on pull-to-refresh', function () {
         ->assertSee('Nouvelle Boutique')
         ->assertDontSee('Autre Boutique');
 });
+
+it('remembers the selected shop currency and the member\'s page permissions', function () {
+    Http::fake(['*/shops' => Http::response(['shops' => [
+        ['id' => 'shop-1', 'name' => 'Ma Boutique', 'currency' => 'GBP', 'permissions' => ['stock' => 'read', 'forecasting' => 'none']],
+        ['id' => 'shop-2', 'name' => 'Autre Boutique', 'currency' => 'EUR', 'permissions' => []],
+    ]], 200)]);
+
+    Native::test(SelectShop::class)->call('select', 'shop-1');
+
+    $state = LocalState::current()->fresh();
+    expect($state->active_shop_currency)->toBe('GBP')
+        ->and($state->canRead('forecasting'))->toBeFalse()
+        ->and($state->canRead('stock'))->toBeTrue()
+        ->and($state->canEdit('stock'))->toBeFalse()
+        ->and($state->canEdit('orders'))->toBeTrue();
+});
