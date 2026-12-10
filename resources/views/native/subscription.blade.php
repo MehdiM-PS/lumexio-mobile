@@ -29,9 +29,9 @@ the explicit `back` (see supplier-form.blade.php). --}}
                     </column>
                     <text font="semibold" class="text-xs uppercase tracking-widest {{ $hero['locked'] ? 'text-theme-danger-fg' : 'text-white/85' }}">Lumexio</text>
                 </row>
-                <row ref="subscription-status" class="items-center gap-[5] rounded-full px-[10] py-[3] {{ $hero['locked'] ? 'bg-theme-destructive' : ($hero['pill'] === 'Essai' ? 'bg-[#FDE68A]' : 'bg-white') }}">
-                    <column class="h-[6] w-[6] rounded-full {{ $hero['locked'] ? 'bg-white' : ($hero['pill'] === 'Essai' ? 'bg-[#78350F]' : 'bg-[#264E4C]') }}" />
-                    <text font="bold" class="text-xs {{ $hero['locked'] ? 'text-white' : ($hero['pill'] === 'Essai' ? 'text-[#78350F]' : 'text-[#264E4C]') }}">{{ $hero['pill'] }}</text>
+                <row ref="subscription-status" class="items-center gap-[5] rounded-full px-[10] py-[3] {{ $hero['locked'] ? 'bg-theme-destructive' : ($hero['pill'] === 'Essai' ? 'bg-[#D4F25C]' : 'bg-white') }}">
+                    <column class="h-[6] w-[6] rounded-full {{ $hero['locked'] ? 'bg-white' : ($hero['pill'] === 'Essai' ? 'bg-[#17170F]' : 'bg-[#17170F]') }}" />
+                    <text font="bold" class="text-xs {{ $hero['locked'] ? 'text-white' : ($hero['pill'] === 'Essai' ? 'text-[#17170F]' : 'text-[#17170F]') }}">{{ $hero['pill'] }}</text>
                 </row>
             </row>
             <text ref="subscription-title" font="display" class="mt-[18] text-[26] tracking-tight {{ $hero['locked'] ? 'text-theme-danger-fg' : 'text-white' }}">{{ $hero['title'] }}</text>

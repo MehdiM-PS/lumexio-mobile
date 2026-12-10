@@ -122,8 +122,8 @@
                                 </pressable>
                                 <pressable ref="recommendation-{{ $card['id'] }}-done" class="flex-1 h-[44] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="markDone({{ $card['id'] }})">
                                     <row class="items-center gap-[6]">
-                                        <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="16" class="text-white" />
-                                        <text font="semibold" class="text-sm text-white">Effectuée</text>
+                                        <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="16" class="text-theme-on-primary" />
+                                        <text font="semibold" class="text-sm text-theme-on-primary">Effectuée</text>
                                     </row>
                                 </pressable>
                             </row>

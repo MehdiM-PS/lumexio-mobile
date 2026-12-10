@@ -193,7 +193,7 @@
                     </column>
                 @endforeach
                 <pressable ref="orders-filters-apply" class="w-full h-[50] items-center justify-center rounded-full bg-theme-primary" @press="closeFilters">
-                    <text font="semibold" class="text-[15] text-white">Voir {{ count($this->filteredOrders()) }} commandes</text>
+                    <text font="semibold" class="text-[15] text-theme-on-primary">Voir {{ count($this->filteredOrders()) }} commandes</text>
                 </pressable>
             </column>
         </native:bottom-sheet>

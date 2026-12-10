@@ -23,7 +23,7 @@
                 <text font="semibold" class="text-base text-theme-on-surface">Aucune boutique</text>
                 <text class="text-center text-sm text-theme-ink-muted">Aucune boutique accessible avec ce compte.</text>
                 <pressable ref="shops-retry" class="h-[44] mt-1 px-5 items-center justify-center rounded-full bg-theme-primary" @press="retry">
-                    <text font="semibold" class="text-sm text-white">Réessayer</text>
+                    <text font="semibold" class="text-sm text-theme-on-primary">Réessayer</text>
                 </pressable>
             </column>
         @endif
@@ -33,7 +33,7 @@
                 <pressable ref="shop-{{ $shop['id'] }}" class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-4" @press="select('{{ $shop['id'] }}')">
                     <row class="w-full items-center gap-[14]">
                         <column class="h-[48] w-[48] items-center justify-center rounded-[14] bg-theme-primary">
-                            <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="22" class="text-white" />
+                            <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="22" class="text-theme-on-primary" />
                         </column>
                         <column class="flex-1 gap-[2]">
                             <text font="semibold" class="text-base text-theme-on-surface">{{ $shop['name'] }}</text>

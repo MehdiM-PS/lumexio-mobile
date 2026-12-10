@@ -146,8 +146,8 @@
                 @if (filled($insights['synthesis'] ?? null))
                     <row class="w-full mt-3 gap-[10] rounded-xl bg-theme-primary-soft p-3 items-start">
                         <row class="h-[20] items-center gap-1 rounded-md bg-theme-primary px-[7]">
-                            <native:icon :ios="Ios::Sparkles" :android="AndroidOutlined::AutoAwesome" :size="11" class="text-white" />
-                            <text font="bold" class="text-[11] text-white">IA</text>
+                            <native:icon :ios="Ios::Sparkles" :android="AndroidOutlined::AutoAwesome" :size="11" class="text-theme-on-primary" />
+                            <text font="bold" class="text-[11] text-theme-on-primary">IA</text>
                         </row>
                         <text ref="dashboard-insights-synthesis" font="medium" class="flex-1 text-[13] leading-[19px] text-theme-primary-fg">{{ $insights['synthesis'] }}</text>
                     </row>
@@ -244,7 +244,7 @@
                     <row class="mt-2 items-center gap-[10]">
                         <column class="w-[40] rounded-[10] border border-theme-outline">
                             <column class="w-full items-center rounded-[9] bg-theme-primary py-[2]">
-                                <text font="bold" class="text-[9] tracking-wider text-white">{{ $event['month'] }}</text>
+                                <text font="bold" class="text-[9] tracking-wider text-theme-on-primary">{{ $event['month'] }}</text>
                             </column>
                             <column class="w-full items-center pt-[2] pb-[3]">
                                 <text font="bold" class="text-[17] text-theme-on-surface">{{ $event['day'] }}</text>

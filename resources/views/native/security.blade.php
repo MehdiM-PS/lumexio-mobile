@@ -31,9 +31,9 @@
                 </column>
                 <pressable ref="profile-change-password-button" class="w-full h-[48] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="changePassword">
                     @if ($savingPassword)
-                        <activity-indicator size="small" color="white" />
+                        <activity-indicator size="small" :color="theme('on-primary')" />
                     @else
-                        <text font="semibold" class="text-[15] text-white">Mettre à jour le mot de passe</text>
+                        <text font="semibold" class="text-[15] text-theme-on-primary">Mettre à jour le mot de passe</text>
                     @endif
                 </pressable>
             </column>

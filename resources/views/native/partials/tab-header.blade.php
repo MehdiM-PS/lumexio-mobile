@@ -15,7 +15,7 @@ absolute children, and negative insets aren't portable). --}}
     <pressable ref="header-shop-pill" class="rounded-full bg-theme-surface border border-theme-outline pl-[5] pr-[12] py-[5] shadow-sm" @press="openShopSwitcher" a11y-label="Changer de boutique">
         <row class="items-center gap-2">
             <column class="h-[30] w-[30] items-center justify-center rounded-full bg-theme-primary">
-                <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="15" class="text-white" />
+                <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="15" class="text-theme-on-primary" />
             </column>
             <text font="semibold" class="text-sm text-theme-on-surface">{{ $state->active_shop_name ?? 'Choisir une boutique' }}</text>
             <native:icon :ios="Ios::ChevronDown" :android="AndroidOutlined::ExpandMore" :size="14" class="text-theme-on-surface-variant" />

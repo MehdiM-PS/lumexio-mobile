@@ -138,7 +138,7 @@
                         <text font="semibold" class="text-[15] text-theme-on-surface">Annuler</text>
                     </pressable>
                     <pressable ref="so-form-supplier-create" class="flex-1 h-[50] items-center justify-center rounded-full bg-theme-primary" @press="createSupplier">
-                        <text font="semibold" class="text-[15] text-white">Créer</text>
+                        <text font="semibold" class="text-[15] text-theme-on-primary">Créer</text>
                     </pressable>
                 </row>
             </column>
@@ -164,11 +164,11 @@
         </row>
         <pressable ref="so-form-save" class="w-full h-[52] mt-3 items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="save">
             @if ($saving)
-                <activity-indicator size="small" color="white" />
+                <activity-indicator size="small" :color="theme('on-primary')" />
             @else
                 <row class="items-center gap-2">
-                    <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="18" class="text-white" />
-                    <text font="semibold" class="text-base text-white">Enregistrer le brouillon</text>
+                    <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="18" class="text-theme-on-primary" />
+                    <text font="semibold" class="text-base text-theme-on-primary">Enregistrer le brouillon</text>
                 </row>
             @endif
         </pressable>

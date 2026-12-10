@@ -126,7 +126,7 @@
                         <native:icon :ios="Ios::CartCircle" :android="AndroidOutlined::ShoppingCart" :size="20" class="text-theme-background" />
                     </column>
                     <column class="absolute top-0 right-0 h-[20] px-[5] items-center justify-center rounded-full bg-theme-primary">
-                        <text font="bold" class="text-[11] text-white">{{ $cart['count'] }}</text>
+                        <text font="bold" class="text-[11] text-theme-on-primary">{{ $cart['count'] }}</text>
                     </column>
                 </column>
                 <column class="flex-1 gap-0">
@@ -134,7 +134,7 @@
                     <text class="text-xs text-theme-background/75">{{ $cart['count'] > 0 ? $cart['count'].' article(s) sélectionné(s) · '.$cart['value'].' prévus' : 'Sélectionnez des produits pour préparer une commande.' }}</text>
                 </column>
                 <pressable ref="restock-create" class="h-[40] px-[14] items-center justify-center rounded-full bg-theme-primary {{ $cart['count'] > 0 ? '' : 'opacity-40' }}" @press="createOrders" a11y-label="Créer {{ $cart['orders'] > 1 ? $cart['orders'].' commandes' : 'la commande' }}">
-                    <text font="bold" class="text-[13] text-white">Créer {{ $cart['orders'] > 1 ? $cart['orders'].' commandes' : 'la commande' }}</text>
+                    <text font="bold" class="text-[13] text-theme-on-primary">Créer {{ $cart['orders'] > 1 ? $cart['orders'].' commandes' : 'la commande' }}</text>
                 </pressable>
             </row>
         </column>

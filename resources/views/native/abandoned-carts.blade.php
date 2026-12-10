@@ -124,7 +124,7 @@
                         ref="carts-lost-line"
                         type="line"
                         :labels="array_fill(0, count($weeks), '')"
-                        :series="[['name' => 'Manque à gagner', 'data' => array_column($weeks, 'lost'), 'color' => '#DC2626', 'dashed' => true]]"
+                        :series="[['name' => 'Manque à gagner', 'data' => array_column($weeks, 'lost'), 'color' => '#D92D20', 'dashed' => true]]"
                         :unit="' '.Money::symbol()"
                         :axis="false"
                         :grid="false"

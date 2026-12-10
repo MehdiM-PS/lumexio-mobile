@@ -33,7 +33,7 @@
                     >
                         <row class="w-full items-center gap-3">
                             <column class="h-[40] w-[40] items-center justify-center rounded-xl bg-theme-primary">
-                                <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="20" class="text-white" />
+                                <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="20" class="text-theme-on-primary" />
                             </column>
                             <column class="flex-1 gap-[2]">
                                 <text font="semibold" class="text-[15] text-theme-on-surface">{{ $shop['name'] ?? '' }}</text>
@@ -44,7 +44,7 @@
                             </column>
                             @if ($isActive)
                                 <column ref="shop-switcher-row-{{ $shop['id'] }}-check" class="h-[24] w-[24] items-center justify-center rounded-full bg-theme-primary">
-                                    <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="14" class="text-white" />
+                                    <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="14" class="text-theme-on-primary" />
                                 </column>
                             @endif
                         </row>

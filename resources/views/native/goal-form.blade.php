@@ -157,9 +157,9 @@ explicit `back` (see supplier-form.blade.php). --}}
     <column class="w-full px-5 pt-[14] pb-2">
         <pressable ref="goal-form-submit" class="w-full h-[54] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="save" a11y-label="{{ $goalId === null ? 'Créer l’objectif' : 'Enregistrer' }}">
             @if ($saving)
-                <activity-indicator size="small" color="white" />
+                <activity-indicator size="small" :color="theme('on-primary')" />
             @else
-                <text font="semibold" class="text-base text-white">{{ $goalId === null ? 'Créer l’objectif' : 'Enregistrer' }}</text>
+                <text font="semibold" class="text-base text-theme-on-primary">{{ $goalId === null ? 'Créer l’objectif' : 'Enregistrer' }}</text>
             @endif
         </pressable>
     </column>

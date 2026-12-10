@@ -23,7 +23,7 @@ the explicit `back` (see supplier-form.blade.php). --}}
                     <text ref="profile-initials" font="display" class="text-2xl text-theme-primary-fg">{{ $this->accountInitialsFor($nameInput) }}</text>
                 </column>
                 <column class="absolute right-0 bottom-0 h-[22] w-[22] items-center justify-center rounded-full bg-theme-primary border-theme-background border-[3]">
-                    <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="10" class="text-white" />
+                    <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="10" class="text-theme-on-primary" />
                 </column>
             </column>
             <column class="flex-1">
@@ -67,9 +67,9 @@ the explicit `back` (see supplier-form.blade.php). --}}
                 @else
                     <pressable ref="profile-save-button" class="w-full h-[48] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="save">
                         @if ($saving)
-                            <activity-indicator size="small" color="white" />
+                            <activity-indicator size="small" :color="theme('on-primary')" />
                         @else
-                            <text font="semibold" class="text-[15] text-white">Enregistrer</text>
+                            <text font="semibold" class="text-[15] text-theme-on-primary">Enregistrer</text>
                         @endif
                     </pressable>
                 @endif

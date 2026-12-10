@@ -128,7 +128,7 @@
                                 <text font="semibold" class="text-sm text-theme-ink-muted">Archiver</text>
                             </pressable>
                             <pressable ref="goal-edit" class="flex-1 h-[48] items-center justify-center rounded-full bg-theme-primary" @press="editGoal">
-                                <text font="semibold" class="text-sm text-white">Modifier l'objectif</text>
+                                <text font="semibold" class="text-sm text-theme-on-primary">Modifier l'objectif</text>
                             </pressable>
                         </row>
                     @endif

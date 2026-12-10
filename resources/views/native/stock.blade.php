@@ -12,8 +12,8 @@
             <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Stock</text>
             <pressable ref="stock-new-supplier-order" class="h-[40] px-[14] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="newSupplierOrder" a11y-label="Commande fournisseur">
                 <row class="items-center gap-[6]">
-                    <native:icon :ios="Ios::Plus" :android="AndroidOutlined::Add" :size="16" class="text-white" />
-                    <text font="semibold" class="text-[13] text-white">Commande fournisseur</text>
+                    <native:icon :ios="Ios::Plus" :android="AndroidOutlined::Add" :size="16" class="text-theme-on-primary" />
+                    <text font="semibold" class="text-[13] text-theme-on-primary">Commande fournisseur</text>
                 </row>
             </pressable>
         </row>
@@ -160,7 +160,7 @@
                     </row>
                 </pressable>
                 <pressable ref="stock-filters-apply" class="w-full h-[50] items-center justify-center rounded-full bg-theme-primary" @press="closeFilters">
-                    <text font="semibold" class="text-[15] text-white">Appliquer</text>
+                    <text font="semibold" class="text-[15] text-theme-on-primary">Appliquer</text>
                 </pressable>
             </column>
         </native:bottom-sheet>

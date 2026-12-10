@@ -56,7 +56,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                         @foreach ($this->steps() as $step)
                             <column class="h-[28] w-[28] items-center justify-center rounded-full {{ $step['done'] ? 'bg-theme-primary border-theme-primary' : ($step['current'] ? 'bg-theme-surface border-theme-primary' : 'bg-theme-surface border-theme-line-strong') }} border-[3]" a11y-label="{{ $step['label'] }}, {{ $step['done'] ? 'étape terminée' : ($step['current'] ? 'étape en cours' : 'étape à venir') }}">
                                 @if ($step['done'])
-                                    <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="12" class="text-white" />
+                                    <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="12" class="text-theme-on-primary" />
                                 @endif
                             </column>
                         @endforeach
@@ -200,7 +200,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                             <text font="semibold" class="text-[15] text-theme-on-surface">Annuler</text>
                         </pressable>
                         <pressable ref="so-detail-confirm-yes" class="flex-1 h-[50] items-center justify-center rounded-full {{ $confirmation['destructive'] ? 'bg-theme-destructive' : 'bg-theme-primary' }}" @press="confirm">
-                            <text font="semibold" class="text-[15] text-white">{{ $confirmation['yes'] }}</text>
+                            <text font="semibold" class="text-[15] text-theme-on-primary">{{ $confirmation['yes'] }}</text>
                         </pressable>
                     </row>
                 </column>
@@ -233,7 +233,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                     <column class="w-full h-[1] bg-theme-outline" />
                 @endforeach
                 <pressable ref="so-receive-confirm" class="w-full h-[52] mt-4 items-center justify-center rounded-full bg-theme-primary" @press="confirmReceive">
-                    <text font="semibold" class="text-base text-white">Confirmer la réception</text>
+                    <text font="semibold" class="text-base text-theme-on-primary">Confirmer la réception</text>
                 </pressable>
             </column>
         </native:bottom-sheet>
@@ -248,7 +248,7 @@ explicit `back` (see supplier-form.blade.php). --}}
             </pressable>
         @endif
         <pressable ref="so-detail-primary" class="flex-1 h-[52] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="{{ $actions['primary'][1] }}">
-            <text font="semibold" class="text-[15] text-white">{{ $actions['primary'][0] }}</text>
+            <text font="semibold" class="text-[15] text-theme-on-primary">{{ $actions['primary'][0] }}</text>
         </pressable>
     </row>
 </native:bottom-bar>

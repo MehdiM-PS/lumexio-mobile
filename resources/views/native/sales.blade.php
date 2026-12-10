@@ -84,7 +84,7 @@
                     <text class="text-xs text-theme-ink-muted">CA</text>
                 </row>
                 <row class="items-center gap-[6]">
-                    <column class="h-[3] w-[14] rounded-[2] bg-[#3B82F6]" />
+                    <column class="h-[3] w-[14] rounded-[2] bg-[#1C86B8]" />
                     <text class="text-xs text-theme-ink-muted">Marge nette</text>
                 </row>
             </row>

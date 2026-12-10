@@ -71,9 +71,9 @@
     <column class="w-full px-5 pt-[14] pb-2">
         <pressable ref="supplier-submit" class="w-full h-[52] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="submit" a11y-label="Enregistrer">
             @if ($loading)
-                <activity-indicator size="small" color="white" />
+                <activity-indicator size="small" :color="theme('on-primary')" />
             @else
-                <text font="semibold" class="text-base text-white">Enregistrer</text>
+                <text font="semibold" class="text-base text-theme-on-primary">Enregistrer</text>
             @endif
         </pressable>
     </column>

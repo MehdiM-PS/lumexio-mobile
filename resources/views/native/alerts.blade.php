@@ -96,7 +96,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                             <text font="{{ $alert['is_read'] ? 'semibold' : 'bold' }}" class="text-sm text-theme-on-surface">{{ $alert['title'] }}</text>
                             @if (! $alert['is_read'])
                                 <column class="shrink-0 rounded-[5] bg-theme-primary px-[6] py-[1]">
-                                    <text font="bold" class="text-[10] text-white" :max-lines="1">Non lue</text>
+                                    <text font="bold" class="text-[10] text-theme-on-primary" :max-lines="1">Non lue</text>
                                 </column>
                             @endif
                         </row>

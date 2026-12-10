@@ -156,8 +156,8 @@
     <column class="w-full px-5 pt-[14] pb-2">
         <pressable ref="item-new-supplier-order" class="w-full h-[54] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="newSupplierOrder">
             <row class="items-center gap-2">
-                <native:icon :ios="Ios::TruckBox" :android="AndroidOutlined::LocalShipping" :size="20" class="text-white" />
-                <text font="semibold" class="text-base text-white">Nouvelle commande fournisseur</text>
+                <native:icon :ios="Ios::TruckBox" :android="AndroidOutlined::LocalShipping" :size="20" class="text-theme-on-primary" />
+                <text font="semibold" class="text-base text-theme-on-primary">Nouvelle commande fournisseur</text>
             </row>
         </pressable>
     </column>

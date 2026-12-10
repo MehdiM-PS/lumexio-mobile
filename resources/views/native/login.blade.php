@@ -7,7 +7,7 @@
     <column class="w-full">
         <row class="items-center gap-[10]">
             <column ref="login-logo" class="h-[36] w-[36] items-center justify-center rounded-[10] bg-theme-primary shadow-md">
-                <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="18" class="text-white" />
+                <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="18" class="text-theme-on-primary" />
             </column>
             <text font="bold" class="text-xl tracking-tight text-theme-on-background">Lumexio</text>
         </row>
@@ -18,7 +18,7 @@
             :labels="array_fill(0, 7, '')"
             :series="[
                 ['name' => 'Ventes', 'data' => [10, 14, 12, 26, 30, 44, null], 'color' => 'theme:primary-tint'],
-                ['name' => 'Prévision', 'data' => [null, null, null, null, null, 44, 64], 'color' => '#FDE68A', 'dashed' => true],
+                ['name' => 'Prévision', 'data' => [null, null, null, null, null, 44, 64], 'color' => '#FF6B4A', 'dashed' => true],
             ]"
             :axis="false"
             :grid="false"
@@ -54,9 +54,9 @@
 
         <pressable ref="submit-button" class="w-full h-[54] mt-1 items-center justify-center rounded-full bg-theme-primary shadow-md {{ $loading ? 'opacity-80' : '' }}" @press="submit" a11y-label="Se connecter">
             @if ($loading)
-                <activity-indicator size="small" color="white" />
+                <activity-indicator size="small" :color="theme('on-primary')" />
             @else
-                <text font="semibold" class="text-base text-white">Se connecter</text>
+                <text font="semibold" class="text-base text-theme-on-primary">Se connecter</text>
             @endif
         </pressable>
 

@@ -169,7 +169,7 @@
                             ref="customers-churn-trend"
                             type="line"
                             :labels="array_fill(0, count($trendValues), '')"
-                            :series="[['name' => 'Churn moyen', 'data' => $trendValues, 'color' => ($trendDelta ?? 0) <= 0 ? '#059669' : '#DC2626']]"
+                            :series="[['name' => 'Churn moyen', 'data' => $trendValues, 'color' => ($trendDelta ?? 0) <= 0 ? '#059669' : '#D92D20']]"
                             unit=" %"
                             :decimals="1"
                             :axis="false"
