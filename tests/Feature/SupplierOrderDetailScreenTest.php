@@ -1,6 +1,7 @@
 <?php
 
 use App\NativeComponents\Screens\SupplierOrderDetail;
+use App\Support\StatusBadge;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
 
@@ -23,7 +24,7 @@ function sampleSupplierOrderDetail(array $overrides = []): array
         'name' => null,
         'status' => 'commandee',
         'status_label' => 'Commandée',
-        'status_color' => '#3b82f6',
+        'status_color' => 'blue',
         'total_ht' => 450.0,
         'expected_delivery_date' => '2026-08-25',
         'delivered_at' => null,
@@ -120,4 +121,28 @@ it('wraps its content in a refreshable element wired to loadDetail', function ()
 
     Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])])
         ->assertElement('refreshable', fn (array $n): bool => ($n['props']['on_refresh'] ?? null) === callbackIdFor('loadDetail'));
+});
+
+it('names a variant line with its product and its variant label', function () {
+    $order = sampleSupplierOrderDetail(['id' => 'xyz-789']);
+    $order['items'][0] = array_merge($order['items'][0], ['product_name' => 'T-shirt', 'variant_name' => 'Rouge / M', 'product_variant_id' => 4]);
+    fakeSupplierOrderDetailEndpoint($order);
+
+    Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => $order])
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-item-1-name' && trim($n['props']['text'] ?? '') === 'T-shirt — Rouge / M');
+});
+
+it('warns that receiving a line of a deleted product moves no stock', function () {
+    $order = sampleSupplierOrderDetail(['id' => 'xyz-789']);
+    $order['items'][0] = array_merge($order['items'][0], ['product_id' => null, 'targets_deleted_stock' => true]);
+    fakeSupplierOrderDetailEndpoint($order);
+
+    Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => $order])
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-item-1-deleted');
+});
+
+it('maps the status colour name onto a Bento badge', function () {
+    expect(StatusBadge::supplierOrder('green'))->toContain('#D4F25C')
+        ->and(StatusBadge::supplierOrder('unknown'))->toBe(StatusBadge::supplierOrder('gray'))
+        ->and(StatusBadge::supplierOrder(null))->toBe(StatusBadge::supplierOrder('gray'));
 });

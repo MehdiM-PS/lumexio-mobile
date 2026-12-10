@@ -26,7 +26,7 @@
         @if ($selectedBarIndex !== null && isset($series[$selectedBarIndex]))
             @php $selected = $series[$selectedBarIndex]; @endphp
             <text ref="forecast-tooltip" class="text-xs text-theme-on-surface-variant">
-                {{ $selected['date'] }} — {{ $selected['type'] === 'historical' ? 'Réalisé' : 'Prévu' }} : {{ number_format($selected['revenue'], 2, ',', ' ') }} €
+                {{ $selected['date'] }} — {{ $selected['type'] === 'historical' ? 'Réalisé' : 'Prévu' }} : {{ \App\Support\Money::format($selected['revenue']) }}
                 @if ($selected['confidence'] !== null)
                     (confiance {{ $selected['confidence'] }}%)
                 @endif
@@ -39,7 +39,7 @@
                     ref="forecast-bar-{{ $index }}"
                     class="flex-1 rounded-sm {{ $selectedBarIndex === $index ? 'bg-theme-primary' : ($bar['type'] === 'historical' ? 'bg-theme-success/70' : 'bg-theme-accent/60') }}"
                     height="{{ $this->barHeight($bar['revenue']) }}"
-                    a11y-label="{{ $bar['date'] }} — {{ $bar['type'] === 'historical' ? 'Réalisé' : 'Prévu' }} : {{ number_format($bar['revenue'], 2, ',', ' ') }} €"
+                    a11y-label="{{ $bar['date'] }} — {{ $bar['type'] === 'historical' ? 'Réalisé' : 'Prévu' }} : {{ \App\Support\Money::format($bar['revenue']) }}"
                     @press="selectBar({{ $index }})"
                 />
             @endforeach

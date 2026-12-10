@@ -26,6 +26,9 @@ class SupplierForm extends NativeComponent
 
     public string $notes = '';
 
+    /** Delivery lead time in days, used for this supplier's products without their own; empty = 15-day default. */
+    public string $leadTimeDays = '';
+
     public bool $loading = false;
 
     public function mount(): void
@@ -43,6 +46,7 @@ class SupplierForm extends NativeComponent
             $this->phone = $supplier['phone'] ?? '';
             $this->address = $supplier['address'] ?? '';
             $this->notes = $supplier['notes'] ?? '';
+            $this->leadTimeDays = (string) ($supplier['lead_time_days'] ?? '');
         }
     }
 
@@ -58,6 +62,7 @@ class SupplierForm extends NativeComponent
             'phone' => $this->phone ?: null,
             'address' => $this->address ?: null,
             'notes' => $this->notes ?: null,
+            'lead_time_days' => trim($this->leadTimeDays) === '' ? null : (int) $this->leadTimeDays,
         ];
 
         if ($this->supplierId === null) {

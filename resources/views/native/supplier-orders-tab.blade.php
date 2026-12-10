@@ -44,8 +44,8 @@
                 >
                     <row class="w-full justify-between">
                         <text ref="so-{{ $order['id'] }}-reference" class="text-sm font-semibold text-theme-on-surface">{{ $order['reference'] }}</text>
-                        <row class="items-center rounded-full px-[8] py-[2] bg-[{{ $order['status_color'] }}]">
-                            <text class="text-xs font-medium">{{ $order['status_label'] }}</text>
+                        <row ref="so-{{ $order['id'] }}-status" class="items-center rounded-full px-[10] py-[3] {{ \App\Support\StatusBadge::supplierOrder($order['status_color'] ?? null) }}">
+                            <text class="text-xs font-semibold">{{ $order['status_label'] }}</text>
                         </row>
                     </row>
                     <text class="text-sm text-theme-on-surface-variant">{{ $order['supplier']['name'] ?? '—' }}</text>
@@ -55,7 +55,7 @@
                                 Livraison prévue : {{ $order['expected_delivery_date'] }}
                             @endif
                         </text>
-                        <text class="text-sm font-semibold text-theme-on-surface">{{ number_format($order['total_ht'], 2, ',', ' ') }} €</text>
+                        <text class="text-sm font-semibold text-theme-on-surface">{{ \App\Support\Money::format($order['total_ht']) }}</text>
                     </row>
                 </pressable>
             @empty

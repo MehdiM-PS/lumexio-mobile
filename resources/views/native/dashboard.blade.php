@@ -31,7 +31,7 @@
             <column class="gap-1">
                 <text ref="dashboard-hero-day-label" class="text-xs text-theme-on-surface-variant">{{ $dayScope === 1 ? 'Hier' : "Aujourd'hui" }}</text>
                 <text class="text-base font-semibold text-theme-on-background">
-                    {{ number_format($metrics['revenue_today'] ?? 0, 2, ',', ' ') }} € · {{ $metrics['orders_today'] ?? 0 }} commandes
+                    {{ \App\Support\Money::format($metrics['revenue_today'] ?? 0) }} · {{ $metrics['orders_today'] ?? 0 }} commandes
                 </text>
             </column>
         </row>
@@ -41,7 +41,7 @@
                 <progress-bar ref="dashboard-forecast-progress" value="{{ min($widgets['ca_forecast_percent'], 100) / 100 }}" class="w-full" />
                 <row class="w-full justify-between">
                     <text class="text-xs text-theme-on-surface-variant">{{ $widgets['ca_forecast_percent'] }}% de l'objectif atteint</text>
-                    <text class="text-xs text-theme-on-surface-variant">objectif : {{ number_format($widgets['ca_forecast_predicted'], 0, ',', ' ') }} €</text>
+                    <text class="text-xs text-theme-on-surface-variant">objectif : {{ \App\Support\Money::format($widgets['ca_forecast_predicted'], null, 0) }}</text>
                 </row>
             </column>
         @elseif ($widgets)
@@ -67,7 +67,7 @@
             <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">Panier moyen</text>
                 <text class="text-xl font-bold text-theme-on-surface">
-                    {{ number_format($metrics['avg_order_value'] ?? 0, 2, ',', ' ') }} €
+                    {{ \App\Support\Money::format($metrics['avg_order_value'] ?? 0) }}
                 </text>
             </column>
             <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
@@ -117,13 +117,13 @@
         @if (count($chartRevenue) > 0)
             @if ($selectedBarIndex !== null)
                 <text ref="dashboard-chart-tooltip" class="text-xs text-theme-on-surface-variant">
-                    {{ $chartLabels[$selectedBarIndex] ?? '' }} — {{ number_format($chartRevenue[$selectedBarIndex] ?? 0, 2, ',', ' ') }} €
+                    {{ $chartLabels[$selectedBarIndex] ?? '' }} — {{ \App\Support\Money::format($chartRevenue[$selectedBarIndex] ?? 0) }}
                 </text>
             @endif
             <canvas class="w-full h-[80]">
                 <row class="w-full h-full items-end justify-between gap-2">
                     @foreach ($chartRevenue as $value)
-                        <rect ref="dashboard-chart-bar-{{ $loop->index }}" class="flex-1 rounded-sm {{ $selectedBarIndex === $loop->index ? 'bg-theme-primary' : 'bg-theme-success/70' }}" height="{{ $this->barHeight($value) }}" a11y-label="{{ $chartLabels[$loop->index] ?? '' }} — {{ number_format($value, 2, ',', ' ') }} €" @press="selectBar({{ $loop->index }})" />
+                        <rect ref="dashboard-chart-bar-{{ $loop->index }}" class="flex-1 rounded-sm {{ $selectedBarIndex === $loop->index ? 'bg-theme-primary' : 'bg-theme-success/70' }}" height="{{ $this->barHeight($value) }}" a11y-label="{{ $chartLabels[$loop->index] ?? '' }} — {{ \App\Support\Money::format($value) }}" @press="selectBar({{ $loop->index }})" />
                     @endforeach
                 </row>
             </canvas>
@@ -142,7 +142,7 @@
                         <text class="text-xs text-theme-on-surface-variant">{{ $order['reference'] ?? '' }}</text>
                     </column>
                     <text class="text-sm font-semibold text-theme-on-surface">
-                        {{ number_format($order['total_paid'] ?? 0, 2, ',', ' ') }} €
+                        {{ \App\Support\Money::format($order['total_paid'] ?? 0) }}
                     </text>
                 </row>
             @empty
@@ -181,7 +181,7 @@
                         @endif
                     </column>
                     <column class="items-end gap-0">
-                        <text class="text-sm font-semibold text-theme-on-surface">{{ number_format($product['revenue'], 2, ',', ' ') }} €</text>
+                        <text class="text-sm font-semibold text-theme-on-surface">{{ \App\Support\Money::format($product['revenue']) }}</text>
                         <text class="text-xs text-theme-on-surface-variant">{{ $product['quantity'] }} vendu(s)</text>
                     </column>
                 </row>

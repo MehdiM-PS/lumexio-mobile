@@ -69,11 +69,11 @@
                             {{ $item['product_name'] }}
                         </text>
                         <text class="text-xs text-theme-on-surface-variant">
-                            {{ $item['quantity'] }} × {{ number_format($item['unit_price'], 2, ',', ' ') }} €
+                            {{ $item['quantity'] }} × {{ \App\Support\Money::format($item['unit_price']) }}
                         </text>
                     </column>
                     <text class="text-sm font-semibold text-theme-on-surface">
-                        {{ number_format($item['total_price'], 2, ',', ' ') }} €
+                        {{ \App\Support\Money::format($item['total_price']) }}
                     </text>
                 </row>
             @endforeach
@@ -84,7 +84,7 @@
     <row class="w-full justify-between">
         <text class="text-sm text-theme-on-surface-variant">Total TTC</text>
         <text ref="order-detail-total-ttc" class="text-sm font-semibold text-theme-on-surface">
-            {{ number_format($order['total_paid'] ?? 0, 2, ',', ' ') }} €
+            {{ \App\Support\Money::format($order['total_paid'] ?? 0) }}
         </text>
     </row>
 
@@ -92,11 +92,11 @@
         <text class="text-base font-semibold text-theme-on-background">Marge</text>
         <row class="w-full justify-between">
             <text class="text-sm text-theme-on-surface-variant">Coût d'achat</text>
-            <text class="text-sm text-theme-on-surface">{{ number_format($order['purchase_cost'], 2, ',', ' ') }} €</text>
+            <text class="text-sm text-theme-on-surface">{{ \App\Support\Money::format($order['purchase_cost']) }}</text>
         </row>
         <row class="w-full justify-between">
             <text class="text-sm text-theme-on-surface-variant">Frais fixe</text>
-            <text class="text-sm text-theme-on-surface">{{ number_format($order['fixed_fee'], 2, ',', ' ') }} €</text>
+            <text class="text-sm text-theme-on-surface">{{ \App\Support\Money::format($order['fixed_fee']) }}</text>
         </row>
         {{-- Total HT sits directly above the Marge row (rather than up in
              the Total block, next to TTC) because it — not TTC — is the
@@ -107,13 +107,13 @@
         <row class="w-full justify-between">
             <text class="text-sm text-theme-on-surface-variant">Total HT</text>
             <text ref="order-detail-total-ht" class="text-sm font-semibold text-theme-on-surface">
-                {{ number_format($order['total_paid_tax_excl'] ?? 0, 2, ',', ' ') }} €
+                {{ \App\Support\Money::format($order['total_paid_tax_excl'] ?? 0) }}
             </text>
         </row>
         <row class="w-full justify-between">
             <text class="text-sm text-theme-on-surface-variant">Marge</text>
             <text class="text-sm font-semibold {{ $order['margin'] >= 0 ? 'text-theme-primary' : 'text-theme-destructive' }}">
-                {{ number_format($order['margin'], 2, ',', ' ') }} €
+                {{ \App\Support\Money::format($order['margin']) }}
                 @if ($order['margin_rate'] !== null)
                     ({{ number_format($order['margin_rate'], 1, ',', ' ') }}%)
                 @endif

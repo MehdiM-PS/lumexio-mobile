@@ -38,7 +38,7 @@
                             {{ \Carbon\Carbon::parse($order['order_date'])->format('d/m/Y H:i') }}
                         </text>
                         <text class="text-sm font-semibold text-theme-on-surface">
-                            {{ number_format($order['total_paid'], 2, ',', ' ') }} €
+                            {{ \App\Support\Money::format($order['total_paid']) }}
                         </text>
                     </row>
                 </pressable>

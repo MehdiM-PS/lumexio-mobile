@@ -38,6 +38,8 @@
     <outlined-text-input ref="supplier-email" native:model="email" label="Email" keyboard="email" />
     <outlined-text-input ref="supplier-phone" native:model="phone" label="Téléphone" keyboard="phone" />
     <outlined-text-input ref="supplier-address" native:model="address" label="Adresse" />
+    <outlined-text-input ref="supplier-lead-time" native:model="leadTimeDays" label="Délai de livraison (jours)" keyboard="number" />
+    <text class="text-xs text-theme-on-surface-variant">Utilisé pour les produits de ce fournisseur sans délai propre. Sans valeur : 15 jours.</text>
     <outlined-text-input ref="supplier-notes" native:model="notes" label="Notes" />
 
     <button ref="supplier-submit" variant="primary" :loading="$loading" @press="submit">Enregistrer</button>

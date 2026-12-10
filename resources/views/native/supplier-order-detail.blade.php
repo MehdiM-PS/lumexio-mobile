@@ -37,8 +37,8 @@
     <row class="w-full justify-between">
         <text ref="so-detail-reference" class="text-xl font-bold text-theme-on-background" font="heading">{{ $order['reference'] ?? '' }}</text>
         @if (! empty($order['status_label']))
-            <row class="items-center rounded-full px-[8] py-[2] bg-[{{ $order['status_color'] }}]">
-                <text class="text-xs font-medium">{{ $order['status_label'] }}</text>
+            <row ref="so-detail-status" class="items-center rounded-full px-[10] py-[3] {{ \App\Support\StatusBadge::supplierOrder($order['status_color'] ?? null) }}">
+                <text class="text-xs font-semibold">{{ $order['status_label'] }}</text>
             </row>
         @endif
     </row>
@@ -58,13 +58,16 @@
                 <row class="w-full justify-between rounded-2xl bg-theme-surface px-4 py-[10]">
                     <column class="gap-0">
                         <text ref="so-detail-item-{{ $item['id'] }}-name" class="text-sm font-medium text-theme-on-surface">
-                            {{ $item['variant_name'] ?? $item['product_name'] }}
+                            {{ $item['product_name'] ?? '' }}{{ filled($item['variant_name'] ?? null) && ($item['variant_name'] ?? null) !== ($item['product_name'] ?? null) ? ' — '.$item['variant_name'] : '' }}
                         </text>
+                        @if ($item['targets_deleted_stock'] ?? false)
+                            <text ref="so-detail-item-{{ $item['id'] }}-deleted" class="text-xs text-theme-accent">Produit supprimé : la réception ne modifie pas le stock</text>
+                        @endif
                         <text class="text-xs text-theme-on-surface-variant">
-                            {{ $item['quantity'] }} × {{ number_format($item['unit_cost'], 2, ',', ' ') }} € · reçu {{ $item['received_quantity'] }}/{{ $item['quantity'] }}
+                            {{ $item['quantity'] }} × {{ \App\Support\Money::format($item['unit_cost']) }} · reçu {{ $item['received_quantity'] }}/{{ $item['quantity'] }}
                         </text>
                     </column>
-                    <text class="text-sm font-semibold text-theme-on-surface">{{ number_format($item['total_cost'], 2, ',', ' ') }} €</text>
+                    <text class="text-sm font-semibold text-theme-on-surface">{{ \App\Support\Money::format($item['total_cost']) }}</text>
                 </row>
             @endforeach
         </column>
@@ -75,7 +78,7 @@
         <row class="w-full justify-between">
             <text class="text-sm text-theme-on-surface-variant">Marge</text>
             <text class="text-sm font-semibold {{ $order['margin']['margin_euros'] >= 0 ? 'text-theme-primary' : 'text-theme-destructive' }}">
-                {{ number_format($order['margin']['margin_euros'], 2, ',', ' ') }} €
+                {{ \App\Support\Money::format($order['margin']['margin_euros']) }}
                 @if ($order['margin']['margin_percent'] !== null)
                     ({{ number_format($order['margin']['margin_percent'], 1, ',', ' ') }}%)
                 @endif
