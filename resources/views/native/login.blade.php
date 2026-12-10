@@ -45,6 +45,18 @@
             <native:bare-text-input ref="password-input" native:model="password" secure keyboard="password" placeholder="••••••••" :disabled="$loading" a11y-label="Mot de passe" class="{{ $field }}" />
         </column>
 
+        @if ($twoFactorRequired)
+            <column class="w-full gap-[6]">
+                <text ref="two-factor-hint" font="medium" class="text-sm text-theme-ink-muted">
+                    {{ $useRecoveryCode ? 'Saisissez un de vos codes de récupération.' : "Saisissez le code à 6 chiffres de votre application d'authentification." }}
+                </text>
+                <native:bare-text-input ref="two-factor-code-input" native:model="twoFactorCode" keyboard="{{ $useRecoveryCode ? 'text' : 'number' }}" placeholder="{{ $useRecoveryCode ? 'xxxxx-xxxxx' : '123456' }}" :disabled="$loading" a11y-label="{{ $useRecoveryCode ? 'Code de récupération' : 'Code de vérification' }}" class="{{ $field }}" />
+                <pressable ref="two-factor-toggle" class="py-[6]" @press="toggleRecoveryCode">
+                    <text font="semibold" class="text-[13] text-theme-primary-fg">{{ $useRecoveryCode ? "Utiliser le code de l'application" : 'Utiliser un code de récupération' }}</text>
+                </pressable>
+            </column>
+        @endif
+
         @if ($lastApiError)
             <row ref="login-error" class="w-full items-center gap-2 rounded-[10] bg-theme-danger-soft px-3 py-[10]">
                 <native:icon :ios="Ios::ExclamationmarkCircle" :android="AndroidOutlined::ErrorOutline" :size="16" class="text-theme-danger-fg" />
