@@ -37,40 +37,72 @@ return [
     |
     */
 
+    /*
+    | Bento skin of the web app (resources/css/skin-bento.css in the Lumexio web repo):
+    | warm linen canvas and cream cards, near-black ink for actions, lime as the brand
+    | colour (`secondary`) and coral as the accent that marks what needs attention.
+    | Errors stay red. Dark mode follows the web skin's own dark palette.
+    */
     'theme' => [
 
         'light' => [
-            'primary' => '#0D9488',
-            'on-primary' => '#FFFFFF',
+            'primary' => '#17170F',
+            'on-primary' => '#FFFDF7',
 
-            'secondary' => '#4B5563',
-            'on-secondary' => '#FFFFFF',
+            'secondary' => '#D4F25C',
+            'on-secondary' => '#17170F',
 
-            'surface' => '#FFFFFF',
-            'on-surface' => '#111827',
-            'background' => '#FFFFFF',
-            'on-background' => '#111827',
+            'surface' => '#FFFDF7',
+            'on-surface' => '#17170F',
+            'background' => '#EFEBE1',
+            'on-background' => '#17170F',
 
-            'surface-variant' => '#F9FAFB',
-            'on-surface-variant' => '#6B7280',
+            'surface-variant' => '#F5F1E7',
+            'on-surface-variant' => '#6B685D',
 
-            'outline' => '#E5E7EB',
+            'outline' => '#E2DCCD',
 
-            'destructive' => '#DC2626',
+            'destructive' => '#D92D20',
             'on-destructive' => '#FFFFFF',
 
-            'accent' => '#F59E0B',
-            'on-accent' => '#FFFFFF',
+            'accent' => '#FF6B4A',
+            'on-accent' => '#17170F',
+
+            'success' => '#4F6610',
+            'on-success' => '#FFFDF7',
         ],
 
         'dark' => [
-            // Left empty on purpose — auto-derived from `light` by luminance inversion.
+            'primary' => '#D4F25C',
+            'on-primary' => '#17170F',
+
+            'secondary' => '#2B3312',
+            'on-secondary' => '#D4F25C',
+
+            'surface' => '#1A1A14',
+            'on-surface' => '#F3F0E6',
+            'background' => '#0F0F0B',
+            'on-background' => '#F3F0E6',
+
+            'surface-variant' => '#23231B',
+            'on-surface-variant' => '#A29E90',
+
+            'outline' => '#2E2E25',
+
+            'destructive' => '#F04438',
+            'on-destructive' => '#17170F',
+
+            'accent' => '#FF7A5C',
+            'on-accent' => '#17170F',
+
+            'success' => '#B7D63C',
+            'on-success' => '#17170F',
         ],
 
-        // Corner radii (points / dp).
-        'radius-sm' => 4,
-        'radius-md' => 8,
-        'radius-lg' => 16,
+        // Corner radii (points / dp): Bento controls are 14, cards 24, buttons pills.
+        'radius-sm' => 10,
+        'radius-md' => 14,
+        'radius-lg' => 24,
         'radius-full' => 9999,
 
         // Font size scale (points / sp).
@@ -80,8 +112,14 @@ return [
         'font-xl' => 24,
     ],
 
+    /*
+    | DM Sans for the body, Bricolage Grotesque for headings and large figures
+    | (`font="heading"`), as on the web Bento skin.
+    */
     'fonts' => [
-        'default' => 'PlusJakartaSans-Regular',
+        'default' => 'DMSans-Regular',
+        'heading' => 'BricolageGrotesque-ExtraBold',
+        'heading-bold' => 'BricolageGrotesque-Bold',
     ],
 
 ];

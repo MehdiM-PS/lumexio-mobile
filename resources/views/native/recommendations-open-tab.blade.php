@@ -1,17 +1,17 @@
 <refreshable fill @refresh="refresh">
     <column fill class="bg-theme-background gap-3 p-4">
         @if ($lastApiError)
-            <row ref="reco-open-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+            <row ref="reco-open-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
                 <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
             </row>
         @endif
 
         <row class="w-full gap-3">
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-4">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">Total</text>
                 <text ref="reco-stats-total" class="text-xl font-bold text-theme-on-surface">{{ $stats['total'] }}</text>
             </column>
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-4">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">Priorité haute</text>
                 <text ref="reco-stats-high-priority" class="text-xl font-bold text-theme-destructive">{{ $stats['high_priority'] }}</text>
             </column>
@@ -30,7 +30,7 @@
             </text>
             <column class="w-full gap-2">
                 @foreach ($items as $rec)
-                    <column ref="reco-{{ $rec['id'] }}-card" class="w-full gap-2 rounded-lg border-4 border-[{{ $rec['priority'] === 'high' ? '#ef4444' : ($rec['priority'] === 'medium' ? '#f59e0b' : '#60a5fa') }}] bg-theme-surface-variant p-4">
+                    <column ref="reco-{{ $rec['id'] }}-card" class="w-full gap-2 rounded-3xl border-4 border-[{{ $rec['priority'] === 'high' ? '#ef4444' : ($rec['priority'] === 'medium' ? '#f59e0b' : '#60a5fa') }}] bg-theme-surface-variant p-4">
                         <row class="w-full justify-between">
                             <text class="text-sm font-semibold text-theme-on-surface">{{ $rec['title'] }}</text>
                             @if ($this->isNew($rec['created_at']))

@@ -29,13 +29,13 @@
 <refreshable @refresh="loadDetail">
 <column fill class="bg-theme-background gap-3 p-4">
     @if ($lastApiError)
-        <row ref="order-detail-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+        <row ref="order-detail-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
             <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
         </row>
     @endif
 
     <row class="w-full justify-between">
-        <text class="text-xl font-bold text-theme-on-background" font="InstrumentSerif-Regular">
+        <text class="text-xl font-bold text-theme-on-background" font="heading">
             {{ $order['reference'] ?? '' }}
         </text>
         @if (! empty($order['status_label']))
@@ -63,7 +63,7 @@
         <text class="text-base font-semibold text-theme-on-background">Articles</text>
         <column class="w-full gap-2">
             @foreach ($order['items'] as $item)
-                <row class="w-full justify-between rounded-lg bg-theme-surface-variant px-4 py-[10]">
+                <row class="w-full justify-between rounded-2xl bg-theme-surface px-4 py-[10]">
                     <column class="gap-0">
                         <text ref="order-detail-item-{{ $item['id'] }}-name" class="text-sm font-medium text-theme-on-surface">
                             {{ $item['product_name'] }}

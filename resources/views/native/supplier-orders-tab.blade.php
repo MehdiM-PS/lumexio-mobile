@@ -1,21 +1,21 @@
 <refreshable fill @refresh="refresh">
     <column fill class="bg-theme-background gap-3 p-4">
         @if ($lastApiError)
-            <row ref="so-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+            <row ref="so-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
                 <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
             </row>
         @endif
 
         <row class="w-full gap-3">
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-3">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-3">
                 <text class="text-xs text-theme-on-surface-variant">Total</text>
                 <text ref="so-stat-total" class="text-lg font-bold text-theme-on-surface">{{ $stats['total'] }}</text>
             </column>
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-3">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-3">
                 <text class="text-xs text-theme-on-surface-variant">En cours</text>
                 <text ref="so-stat-pending" class="text-lg font-bold text-theme-on-surface">{{ $stats['pending'] }}</text>
             </column>
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-3">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-3">
                 <text class="text-xs text-theme-on-surface-variant">Reçues (mois)</text>
                 <text ref="so-stat-received" class="text-lg font-bold text-theme-on-surface">{{ $stats['received_month'] }}</text>
             </column>
@@ -39,7 +39,7 @@
             @forelse ($orders as $order)
                 <pressable
                     ref="so-{{ $order['id'] }}"
-                    class="w-full items-start gap-1 rounded-lg border border-theme-outline bg-theme-surface px-4 py-[12]"
+                    class="w-full items-start gap-1 rounded-2xl bg-theme-surface px-4 py-[12]"
                     @press="select('{{ $order['id'] }}')"
                 >
                     <row class="w-full justify-between">

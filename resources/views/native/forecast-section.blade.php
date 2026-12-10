@@ -2,13 +2,13 @@
 
 <column class="w-full gap-3 p-4">
     @if ($lastApiError)
-        <row ref="forecast-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+        <row ref="forecast-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
             <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
         </row>
     @endif
 
     <row class="w-full justify-between items-center">
-        <text class="text-lg font-bold text-theme-on-background" font="InstrumentSerif-Regular">Prévisions</text>
+        <text class="text-lg font-bold text-theme-on-background" font="heading">Prévisions</text>
         @php $headerConfidence = $this->headerConfidence(); @endphp
         @if ($headerConfidence !== null)
             <text ref="forecast-confidence" class="text-xs text-theme-on-surface-variant">Confiance : {{ $headerConfidence }}%</text>
@@ -37,7 +37,7 @@
             @foreach ($series as $index => $bar)
                 <rect
                     ref="forecast-bar-{{ $index }}"
-                    class="flex-1 rounded-sm {{ $selectedBarIndex === $index ? 'bg-theme-primary' : ($bar['type'] === 'historical' ? 'bg-theme-primary/50' : 'bg-theme-accent/60') }}"
+                    class="flex-1 rounded-sm {{ $selectedBarIndex === $index ? 'bg-theme-primary' : ($bar['type'] === 'historical' ? 'bg-theme-success/70' : 'bg-theme-accent/60') }}"
                     height="{{ $this->barHeight($bar['revenue']) }}"
                     a11y-label="{{ $bar['date'] }} — {{ $bar['type'] === 'historical' ? 'Réalisé' : 'Prévu' }} : {{ number_format($bar['revenue'], 2, ',', ' ') }} €"
                     @press="selectBar({{ $index }})"
@@ -53,7 +53,7 @@
             @foreach ($productResults as $product)
                 <pressable
                     ref="forecast-product-result-{{ $product['id'] }}"
-                    class="w-full rounded-lg bg-theme-surface-variant px-4 py-[8]"
+                    class="w-full rounded-2xl bg-theme-surface px-4 py-[8]"
                     @press="selectProduct({{ $product['id'] }})"
                 >
                     <text class="text-sm text-theme-on-surface">{{ $product['name'] }}</text>

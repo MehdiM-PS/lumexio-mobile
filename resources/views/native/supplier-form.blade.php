@@ -28,7 +28,7 @@
 
 <column fill class="bg-theme-background gap-3 p-4">
     @if ($lastApiError)
-        <row ref="supplier-form-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+        <row ref="supplier-form-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
             <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
         </row>
     @endif

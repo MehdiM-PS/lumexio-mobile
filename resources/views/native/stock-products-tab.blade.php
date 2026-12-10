@@ -1,7 +1,7 @@
 <refreshable fill @refresh="refresh">
     <column fill class="bg-theme-background gap-3 p-4">
         @if ($lastApiError)
-            <row class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+            <row class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
                 <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
             </row>
         @endif
@@ -23,7 +23,7 @@
             @forelse ($items as $item)
                 <pressable
                     ref="stock-item-{{ $item['type'] }}-{{ $item['id'] }}"
-                    class="w-full items-start gap-1 rounded-lg border border-theme-outline bg-theme-surface px-4 py-[12]"
+                    class="w-full items-start gap-1 rounded-2xl bg-theme-surface px-4 py-[12]"
                     @press="select('{{ $item['type'] }}', {{ $item['id'] }})"
                 >
                     <text class="text-base font-semibold text-theme-on-surface">{{ $item['name'] }}</text>

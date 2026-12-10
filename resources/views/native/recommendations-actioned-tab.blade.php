@@ -1,14 +1,14 @@
 <refreshable fill @refresh="refresh">
     <column fill class="bg-theme-background gap-3 p-4">
         @if ($lastApiError)
-            <row ref="reco-actioned-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+            <row ref="reco-actioned-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
                 <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
             </row>
         @endif
 
         <column class="w-full gap-2">
             @forelse ($recommendations as $rec)
-                <column class="w-full gap-2 rounded-lg bg-theme-surface-variant p-4">
+                <column class="w-full gap-2 rounded-3xl bg-theme-surface p-4">
                     <row class="w-full justify-between">
                         <text class="text-sm font-semibold text-theme-on-surface">{{ $rec['title'] }}</text>
                         @if ($rec['actioned_status'] === 'resolved')

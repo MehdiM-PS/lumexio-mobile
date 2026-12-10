@@ -29,12 +29,12 @@
 <refreshable @refresh="loadHistory">
 <column fill class="bg-theme-background gap-3 p-4">
     @if ($lastApiError)
-        <row ref="item-detail-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+        <row ref="item-detail-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
             <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
         </row>
     @endif
 
-    <text class="text-xl font-bold text-theme-on-background" font="InstrumentSerif-Regular">
+    <text class="text-xl font-bold text-theme-on-background" font="heading">
         {{ $item['name'] }}
     </text>
     <text class="text-sm text-theme-on-surface-variant">{{ $item['reference'] }}</text>
@@ -75,7 +75,7 @@
         <canvas class="w-full h-[80]">
             <row class="w-full h-full items-end justify-between gap-2">
                 @foreach ($historyQuantities as $value)
-                    <rect ref="stock-history-chart-bar-{{ $loop->index }}" class="flex-1 rounded-sm {{ $selectedBarIndex === $loop->index ? 'bg-theme-primary' : 'bg-theme-primary/50' }}" height="{{ $this->barHeight($value) }}" a11y-label="{{ $historyLabels[$loop->index] ?? '' }} — {{ $value }} en stock" @press="selectBar({{ $loop->index }})" />
+                    <rect ref="stock-history-chart-bar-{{ $loop->index }}" class="flex-1 rounded-sm {{ $selectedBarIndex === $loop->index ? 'bg-theme-primary' : 'bg-theme-success/70' }}" height="{{ $this->barHeight($value) }}" a11y-label="{{ $historyLabels[$loop->index] ?? '' }} — {{ $value }} en stock" @press="selectBar({{ $loop->index }})" />
                 @endforeach
             </row>
         </canvas>

@@ -1,7 +1,7 @@
 <refreshable fill @refresh="refresh">
     <column fill class="bg-theme-background gap-3 p-4">
         @if ($lastApiError)
-            <row ref="suppliers-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+            <row ref="suppliers-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
                 <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
             </row>
         @endif
@@ -17,7 +17,7 @@
             @forelse ($suppliers as $supplier)
                 <pressable
                     ref="supplier-{{ $supplier['id'] }}"
-                    class="w-full items-start gap-1 rounded-lg border border-theme-outline bg-theme-surface px-4 py-[12]"
+                    class="w-full items-start gap-1 rounded-2xl bg-theme-surface px-4 py-[12]"
                     @press="select({{ $supplier['id'] }})"
                 >
                     <row class="w-full justify-between">

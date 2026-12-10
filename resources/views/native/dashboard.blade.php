@@ -10,19 +10,19 @@
         <button-group ref="dashboard-day-scope" native:model="dayScope" @change="setDayScope" :options="['Aujourd\'hui', 'Hier']" class="w-full" />
 
         @if ($syncStatus === 'failed')
-            <row ref="dashboard-sync-failed" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+            <row ref="dashboard-sync-failed" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
                 <text class="flex-1 text-sm text-theme-destructive">
                     {{ filled($syncError) ? $syncError : 'La dernière synchronisation a échoué. Les données peuvent être obsolètes.' }}
                 </text>
             </row>
         @elseif ($syncStatus === 'syncing')
-            <row ref="dashboard-sync-syncing" class="w-full items-center gap-2 rounded-lg bg-theme-surface-variant px-4 py-[10]">
+            <row ref="dashboard-sync-syncing" class="w-full items-center gap-2 rounded-2xl bg-theme-surface px-4 py-[10]">
                 <text class="flex-1 text-sm text-theme-on-surface-variant">Synchronisation en cours…</text>
             </row>
         @endif
 
         @if ($lastApiError)
-            <row ref="dashboard-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
+            <row ref="dashboard-error" class="w-full items-center gap-2 rounded-2xl bg-theme-destructive/15 px-4 py-[10]">
                 <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
             </row>
         @endif
@@ -49,13 +49,13 @@
         @endif
 
         <row class="w-full gap-3">
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-4">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">CA période</text>
                 <text class="text-xl font-bold text-theme-on-surface" content-transition="numeric">
                     {{ $this->formattedRevenuePeriod() }}
                 </text>
             </column>
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-4">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">Commandes</text>
                 <text class="text-xl font-bold text-theme-on-surface" content-transition="numeric">
                     {{ $metrics['orders_period'] ?? 0 }}
@@ -64,13 +64,13 @@
         </row>
 
         <row class="w-full gap-3">
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-4">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">Panier moyen</text>
                 <text class="text-xl font-bold text-theme-on-surface">
                     {{ number_format($metrics['avg_order_value'] ?? 0, 2, ',', ' ') }} €
                 </text>
             </column>
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-4">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">Clients</text>
                 <text class="text-xl font-bold text-theme-on-surface" content-transition="numeric">
                     {{ $metrics['customers_count'] ?? 0 }}
@@ -79,7 +79,7 @@
         </row>
 
         <row class="w-full gap-3">
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-4">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">Panier moyen ({{ $dayScope === 1 ? 'hier' : 'aujourd\'hui' }})</text>
                 <text class="text-xl font-bold text-theme-on-surface" content-transition="numeric">
                     {{ $widgets ? number_format($widgets['avg_cart'], 2, ',', ' ') : '0,00' }} €
@@ -90,7 +90,7 @@
                     </text>
                 @endif
             </column>
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-4">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">Nouveaux clients</text>
                 <text ref="dashboard-new-customers-value" class="text-xl font-bold text-theme-on-surface" content-transition="numeric">
                     {{ $widgets['new_customers'] ?? 0 }}
@@ -99,7 +99,7 @@
         </row>
 
         <row class="w-full">
-            <column class="flex-1 gap-1 rounded-lg bg-theme-surface-variant p-4">
+            <column class="flex-1 gap-1 rounded-3xl bg-theme-surface p-4">
                 <text class="text-xs text-theme-on-surface-variant">Tendance semaine</text>
                 <text ref="dashboard-week-trend-value" class="text-xl font-bold {{ ($widgets['week_trend'] ?? 0) >= 0 ? 'text-theme-primary' : 'text-theme-destructive' }}">
                     {{ $widgets ? (($widgets['week_trend'] >= 0 ? '+' : '').number_format($widgets['week_trend'], 1, ',', ' ').'%') : '—' }}
@@ -123,7 +123,7 @@
             <canvas class="w-full h-[80]">
                 <row class="w-full h-full items-end justify-between gap-2">
                     @foreach ($chartRevenue as $value)
-                        <rect ref="dashboard-chart-bar-{{ $loop->index }}" class="flex-1 rounded-sm {{ $selectedBarIndex === $loop->index ? 'bg-theme-primary' : 'bg-theme-primary/50' }}" height="{{ $this->barHeight($value) }}" a11y-label="{{ $chartLabels[$loop->index] ?? '' }} — {{ number_format($value, 2, ',', ' ') }} €" @press="selectBar({{ $loop->index }})" />
+                        <rect ref="dashboard-chart-bar-{{ $loop->index }}" class="flex-1 rounded-sm {{ $selectedBarIndex === $loop->index ? 'bg-theme-primary' : 'bg-theme-success/70' }}" height="{{ $this->barHeight($value) }}" a11y-label="{{ $chartLabels[$loop->index] ?? '' }} — {{ number_format($value, 2, ',', ' ') }} €" @press="selectBar({{ $loop->index }})" />
                     @endforeach
                 </row>
             </canvas>
@@ -134,7 +134,7 @@
         <text class="text-base font-semibold text-theme-on-background">Commandes récentes</text>
         <column class="w-full gap-2">
             @forelse ($recentOrders as $order)
-                <row class="w-full justify-between rounded-lg bg-theme-surface-variant px-4 py-[10]">
+                <row class="w-full justify-between rounded-2xl bg-theme-surface px-4 py-[10]">
                     <column class="gap-0">
                         <text class="text-sm font-medium text-theme-on-surface">
                             {{ $order['customer']['firstname'] ?? '' }} {{ $order['customer']['lastname'] ?? '' }}
@@ -153,7 +153,7 @@
         <text class="text-base font-semibold text-theme-on-background">Stock bas</text>
         <column class="w-full gap-2">
             @forelse ($lowStockProducts as $product)
-                <row class="w-full justify-between rounded-lg bg-theme-surface-variant px-4 py-[10]">
+                <row class="w-full justify-between rounded-2xl bg-theme-surface px-4 py-[10]">
                     <text class="text-sm font-medium text-theme-on-surface">{{ $product['name'] ?? '' }}</text>
                     <text class="text-sm text-theme-destructive">
                         {{ $product['quantity'] ?? 0 }} / {{ $product['low_stock_threshold'] ?? 0 }}
@@ -167,7 +167,7 @@
         <text class="text-base font-semibold text-theme-on-background">Top 5 produits</text>
         <column class="w-full gap-2">
             @forelse ($topProducts as $rank => $product)
-                <row class="w-full items-center gap-3 rounded-lg bg-theme-surface-variant px-4 py-[10]">
+                <row class="w-full items-center gap-3 rounded-2xl bg-theme-surface px-4 py-[10]">
                     <text class="w-[24] text-sm font-semibold text-theme-on-surface-variant">{{ $rank + 1 }}</text>
                     @if ($product['image_url'])
                         <image src="{{ $product['image_url'] }}" alt="{{ $product['name'] }}" class="h-[40] w-[40] rounded-md" />

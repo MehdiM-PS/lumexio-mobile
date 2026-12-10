@@ -1,5 +1,5 @@
 <column fill center class="safe-area bg-theme-background px-6 gap-4">
-    <text class="text-2xl font-bold text-center text-theme-on-background" font="InstrumentSerif-Regular">
+    <text class="text-2xl font-bold text-center text-theme-on-background" font="heading">
         Lumexio
     </text>
 
