@@ -15,66 +15,81 @@ afterEach(function () {
     Carbon::setTestNow();
 });
 
-function fakeDashboardEndpoints(array $shops = [], ?array $widgets = null, ?array $user = null, ?array $stockStats = null, ?array $goals = null, ?array $insights = null, ?array $orders = null, ?array $restock = null): void
+/**
+ * Fakes GET /dashboard/summary (the whole Accueil screen) plus /auth/me and /shops, which the
+ * shared header still reads for the account and shop sheets. Pass `$overrides` to replace
+ * whole summary blocks, e.g. ['metrics' => null] for a member without the revenue page.
+ */
+function fakeDashboardEndpoints(array $shops = [], ?array $widgets = null, ?array $user = null, ?array $stockStats = null, ?array $goals = null, ?array $insights = null, array $overrides = []): void
 {
+    $user ??= ['name' => 'Test User', 'email' => 'test@example.test'];
+    $shops = $shops ?: [['id' => 'shop-1', 'name' => 'Ma Boutique', 'sync_status' => 'idle', 'sync_error' => null]];
+    $hourlyRevenue = array_fill(0, 24, 0.0);
+    $hourlyRevenue[9] = 150.0;
+
     Http::fake([
-        '*/auth/me*' => Http::response(['user' => $user ?? ['name' => 'Test User', 'email' => 'test@example.test']], 200),
-        '*/dashboard/metrics*' => Http::response(['metrics' => [
-            'revenue_today' => 320.5,
-            'orders_today' => 4,
-            'revenue_period' => 8450.0,
-            'orders_period' => 96,
-            'avg_order_value' => 88.02,
-            'products_count' => 214,
-            'low_stock_count' => 6,
-            'customers_count' => 312,
-        ]], 200),
-        '*/dashboard/widgets*' => Http::response(['widgets' => $widgets ?? [
+        '*/dashboard/summary*' => Http::response(array_merge([
             'day' => 'today',
             'date' => today()->toDateString(),
-            'ca_forecast_percent' => 72.0,
-            'ca_forecast_predicted' => 4840.0,
-            'avg_cart' => 74.1,
-            'avg_cart_comparison' => 75.7,
-            'avg_cart_change' => -2.1,
-            'new_customers' => 12,
-            'week_revenue' => 18300.0,
-            'week_trend' => 9.8,
-        ]], 200),
-        '*/dashboard/insights*' => Http::response(['insights' => $insights ?? [
-            'synthesis' => 'Journée solide : le CA dépasse lundi dernier de 12 %.',
-            'items' => [
-                ['kind' => 'understand', 'tone' => 'positive', 'icon' => 'trend', 'text' => 'Les Bougies progressent de 18 % sur 7 jours.', 'link' => ['type' => 'revenue', 'id' => null]],
-                ['kind' => 'act', 'tone' => 'warning', 'icon' => 'stockout', 'text' => 'Bougie Figuier : rupture prévue dans 4 jours.', 'link' => ['type' => 'product', 'id' => 42]],
+            'user' => $user,
+            'shops' => $shops,
+            'metrics' => [
+                'revenue_today' => 320.5,
+                'orders_today' => 4,
+                'revenue_period' => 8450.0,
+                'orders_period' => 96,
+                'avg_order_value' => 88.02,
+                'products_count' => 214,
+                'low_stock_count' => 6,
+                'customers_count' => 312,
             ],
-        ]], 200),
-        '*/dashboard/top-products*' => Http::response(['products' => [
-            ['product_id' => 42, 'name' => 'Bougie Figuier 220 g', 'category' => 'Bougies', 'quantity' => 18, 'revenue' => 540.0],
-            ['product_id' => 7, 'name' => 'Diffuseur Cèdre', 'category' => 'Maison', 'quantity' => 12, 'revenue' => 480.0],
-        ]], 200),
-        '*/dashboard/status*' => Http::response(['health_check' => null, 'next_event' => ['name' => 'Black Friday', 'days' => 39], 'last_sync_at' => now()->subMinutes(4)->toIso8601String()], 200),
-        '*/dashboard/charts*' => Http::response(['revenue_margin' => ['labels' => ['20/09', '21/09', '22/09'], 'revenue' => [1500.0, 1700.0, 1630.0], 'margin' => [500.0, 600.0, 550.0]], 'stock' => []], 200),
-        '*/shops/*/goals*' => Http::response(['goals' => $goals ?? [
-            ['id' => 1, 'name' => 'CA mensuel', 'metric' => 'revenue', 'kind' => 'recurring', 'period' => 'month', 'target' => 60000,
-                'current_period' => ['period_start' => '2026-10-01', 'period_end' => '2026-10-31', 'target' => 60000, 'is_upcoming' => false, 'actual' => 40820, 'projected' => 61400, 'expected_to_date' => 36600, 'percent' => 68, 'status' => 'on_track']],
-        ]], 200),
-        '*/stock-depletion*' => Http::response([
-            'stats' => $stockStats ?? ['total_products' => 214, 'out_of_stock' => 1, 'critical' => 3, 'avg_days_until_stockout' => 12, 'total_stock_value' => 45000.0],
-            'products' => [],
-        ], 200),
-        '*/restock*' => Http::response(['suggestions' => $restock ?? [
-            ['product_id' => 42, 'days_until_stockout' => 4, 'demand_30d' => 90, 'sale_price' => 30.0],
-        ]], 200),
-        '*/alerts/stats*' => Http::response(['stats' => ['total' => 9, 'unread' => 4]], 200),
-        '*/orders*' => Http::response(['orders' => $orders ?? [
-            ['id' => 1, 'valid' => true, 'total_paid_tax_excl' => 100.0, 'order_date' => today()->setTime(9, 15)->toIso8601String()],
-            ['id' => 2, 'valid' => true, 'total_paid_tax_excl' => 50.0, 'order_date' => today()->setTime(9, 40)->toIso8601String()],
-            ['id' => 3, 'valid' => false, 'total_paid_tax_excl' => 999.0, 'order_date' => today()->setTime(10, 0)->toIso8601String()],
-        ], 'pagination' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 100, 'total' => 3]], 200),
-        '*/shops*' => Http::response(['shops' => $shops ?: [
-            ['id' => 'shop-1', 'name' => 'Ma Boutique', 'sync_status' => 'idle', 'sync_error' => null],
-        ]], 200),
+            'widgets' => $widgets ?? [
+                'day' => 'today',
+                'date' => today()->toDateString(),
+                'ca_forecast_percent' => 72.0,
+                'ca_forecast_predicted' => 4840.0,
+                'avg_cart' => 74.1,
+                'avg_cart_comparison' => 75.7,
+                'avg_cart_change' => -2.1,
+                'new_customers' => 12,
+                'week_revenue' => 18300.0,
+                'week_trend' => 9.8,
+                'ads' => null,
+            ],
+            'insights' => $insights ?? [
+                'synthesis' => 'Journée solide : le CA dépasse lundi dernier de 12 %.',
+                'items' => [
+                    ['kind' => 'understand', 'tone' => 'positive', 'icon' => 'trend', 'text' => 'Les Bougies progressent de 18 % sur 7 jours.', 'link' => ['type' => 'revenue', 'id' => null]],
+                    ['kind' => 'act', 'tone' => 'warning', 'icon' => 'stockout', 'text' => 'Bougie Figuier : rupture prévue dans 4 jours.', 'link' => ['type' => 'product', 'id' => 42]],
+                ],
+            ],
+            'top_products' => [
+                ['product_id' => 42, 'name' => 'Bougie Figuier 220 g', 'category' => 'Bougies', 'quantity' => 18, 'revenue' => 540.0],
+                ['product_id' => 7, 'name' => 'Diffuseur Cèdre', 'category' => 'Maison', 'quantity' => 12, 'revenue' => 480.0],
+            ],
+            'status' => ['health_check' => null, 'next_event' => ['name' => 'Black Friday', 'days' => 39], 'last_sync_at' => now()->subMinutes(4)->toIso8601String()],
+            'charts' => ['revenue_margin' => ['labels' => ['20/09', '21/09', '22/09'], 'revenue' => [1500.0, 1700.0, 1630.0], 'margin' => [500.0, 600.0, 550.0]], 'stock' => []],
+            'stock_depletion' => [
+                'stats' => $stockStats ?? ['total_products' => 214, 'out_of_stock' => 1, 'critical' => 3, 'avg_days_until_stockout' => 12, 'total_stock_value' => 45000.0],
+                'products' => [],
+            ],
+            'goals' => $goals ?? [
+                ['id' => 1, 'name' => 'CA mensuel', 'metric' => 'revenue', 'kind' => 'recurring', 'period' => 'month', 'target' => 60000,
+                    'current_period' => ['period_start' => '2026-10-01', 'period_end' => '2026-10-31', 'target' => 60000, 'is_upcoming' => false, 'actual' => 40820, 'projected' => 61400, 'expected_to_date' => 36600, 'percent' => 68, 'status' => 'on_track']],
+            ],
+            'restock' => [],
+            'alert_stats' => ['incident' => 1, 'action' => 6, 'signal' => 2, 'total' => 9],
+            'hourly_revenue' => $hourlyRevenue,
+            'revenue_at_risk' => 270.0,
+        ], $overrides), 200),
+        '*/auth/me*' => Http::response(['user' => $user], 200),
+        '*/shops*' => Http::response(['shops' => $shops], 200),
     ]);
+}
+
+function isDashboardSummaryRequest($request, string $day): bool
+{
+    return str_contains((string) $request->url(), '/dashboard/summary') && ($request['day'] ?? null) === $day;
 }
 
 it('shows the hero, KPI tiles and the cards from the mockup', function () {
@@ -104,7 +119,7 @@ it('shows the hero, KPI tiles and the cards from the mockup', function () {
         ->assertSee('dans 39 jours');
 });
 
-it('buckets the day\'s valid orders by hour for the hero bars', function () {
+it('draws the hero bars from the server\'s hourly revenue', function () {
     Carbon::setTestNow(Carbon::parse('2026-10-19 15:00:00'));
     fakeDashboardEndpoints();
 
@@ -112,22 +127,31 @@ it('buckets the day\'s valid orders by hour for the hero bars', function () {
 
     expect($hours)->toHaveCount(24)
         ->and($hours[9])->toBe(150.0)
-        ->and($hours[10])->toBe(0.0); // the invalid order is not counted
+        ->and($hours[10])->toBe(0.0);
 });
 
-it('estimates the CA threatened by 7-day ruptures from restock demand', function () {
+it('shows the revenue the 7-day ruptures put at risk', function () {
     fakeDashboardEndpoints();
 
-    // 3 days out of stock within the week × 3/day × 30 € = 270 €.
-    expect(Native::test(Dashboard::class)->get('threatenedRevenue'))->toBe(270.0);
+    Native::test(Dashboard::class)
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-revenue-at-risk' && str_starts_with($n['props']['text'] ?? '', '270 € de CA menacé'));
 });
 
-it('caches the unread alert count for the header bell', function () {
+it('loads the whole screen in one summary request', function () {
     fakeDashboardEndpoints();
 
     Native::test(Dashboard::class);
 
-    expect(LocalState::current()->fresh()->unread_alert_count)->toBe(4);
+    expect(Http::recorded(fn ($request) => str_contains((string) $request->url(), '/dashboard/'))->count())->toBe(1)
+        ->and(Http::recorded(fn ($request) => str_contains((string) $request->url(), '/orders'))->count())->toBe(0);
+});
+
+it('caches the open alert count for the header bell', function () {
+    fakeDashboardEndpoints();
+
+    Native::test(Dashboard::class);
+
+    expect(LocalState::current()->fresh()->unread_alert_count)->toBe(9);
 });
 
 it('opens a product insight on its stock item', function () {
@@ -225,7 +249,7 @@ it('shows no sync banner when the current shop is not found in the fetched shops
         ->assertDontSee('Some error');
 });
 
-it('defaults to today and requests metrics with day=today when opened at or after 14:00', function () {
+it('defaults to today and requests the summary with day=today when opened at or after 14:00', function () {
     // Mirrors web's DashboardPage::DAY_SWITCH_HOUR heuristic: from 14:00
     // onward, today's figures are complete enough to default to J.
     Carbon::setTestNow(Carbon::parse('2026-08-14 15:00:00'));
@@ -234,11 +258,10 @@ it('defaults to today and requests metrics with day=today when opened at or afte
     $screen = Native::visit('/dashboard');
 
     expect($screen->get('dayScope'))->toBe(1);
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/metrics')
-        && ($request['day'] ?? null) === 'today');
+    Http::assertSent(fn ($request) => isDashboardSummaryRequest($request, 'today'));
 });
 
-it('defaults to yesterday and requests metrics with day=yesterday when opened before 14:00', function () {
+it('defaults to yesterday and requests the summary with day=yesterday when opened before 14:00', function () {
     // Parity fix: before 14:00 today's figures are too partial to be
     // meaningful, so mobile now defaults to yesterday (J-1), exactly like
     // web's DashboardPage::DAY_SWITCH_HOUR heuristic — a merchant opening
@@ -249,11 +272,10 @@ it('defaults to yesterday and requests metrics with day=yesterday when opened be
     $screen = Native::visit('/dashboard');
 
     expect($screen->get('dayScope'))->toBe(0);
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/metrics')
-        && ($request['day'] ?? null) === 'yesterday');
+    Http::assertSent(fn ($request) => isDashboardSummaryRequest($request, 'yesterday'));
 });
 
-it('switches to yesterday and re-fetches metrics with day=yesterday', function () {
+it('switches to yesterday and re-fetches the summary with day=yesterday', function () {
     // Frozen to the afternoon so the default day scope is "today" — otherwise
     // this toggle would be a no-op before 14:00 and the assertions below
     // would pass vacuously without setDayScope() having changed anything.
@@ -264,8 +286,7 @@ it('switches to yesterday and re-fetches metrics with day=yesterday', function (
     $screen->call('setDayScope', 0);
 
     expect($screen->get('dayScope'))->toBe(0);
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/metrics')
-        && ($request['day'] ?? null) === 'yesterday');
+    Http::assertSent(fn ($request) => isDashboardSummaryRequest($request, 'yesterday'));
 });
 
 it('reuses cached responses when switching day scope back and forth, instead of busting the whole cache', function () {
@@ -284,7 +305,7 @@ it('reuses cached responses when switching day scope back and forth, instead of 
 
     $screen->call('setDayScope', 0); // day=yesterday: only the day-scoped calls go out
     $yesterdayCalls = Http::recorded()->count() - $mountCalls;
-    expect($yesterdayCalls)->toBe(5); // metrics, widgets, insights, top-products, orders
+    expect($yesterdayCalls)->toBe(1); // the summary of the other day
 
     $screen->call('setDayScope', 1); // back to day=today: already cached from mount
     expect(Http::recorded()->count())->toBe($mountCalls + $yesterdayCalls);
@@ -300,8 +321,7 @@ it('switches to yesterday when the "Hier" segment is pressed', function () {
     $screen->press('dashboard-day-scope-0');
 
     expect($screen->get('dayScope'))->toBe(0);
-    Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/dashboard/metrics')
-        && ($request['day'] ?? null) === 'yesterday');
+    Http::assertSent(fn ($request) => isDashboardSummaryRequest($request, 'yesterday'));
 });
 
 it('switches the hero card day label when dayScope changes', function () {
@@ -549,4 +569,57 @@ it('registers a push token that arrived while the screen was off the stack', fun
     Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/auth/push-token')
         && $request['token'] === 'token-recovered');
     expect(LocalState::current()->fresh()->push_token)->toBe('token-recovered');
+});
+
+it('hides the revenue blocks from a member whose role cannot read the revenue page', function () {
+    fakeDashboardEndpoints(overrides: ['metrics' => null, 'top_products' => null, 'charts' => null, 'hourly_revenue' => null]);
+
+    Native::test(Dashboard::class)
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-hero')
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-revenue-30d')
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-top-products')
+        ->assertDontSee('Commandes')
+        ->assertSee('Panier moyen');
+});
+
+it('hides the stockout tile without the stock pages', function () {
+    fakeDashboardEndpoints(overrides: ['stock_depletion' => null, 'revenue_at_risk' => null]);
+
+    Native::test(Dashboard::class)
+        ->assertMissingElement('pressable', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-stockouts');
+});
+
+it('shows the ad spend and profit after ads of the last 7 days when an ad account is connected', function () {
+    fakeDashboardEndpoints(widgets: [
+        'ca_forecast_percent' => null, 'ca_forecast_predicted' => null, 'avg_cart' => 74.1, 'avg_cart_comparison' => 75.7, 'avg_cart_change' => null,
+        'new_customers' => 12, 'week_revenue' => 18300.0, 'week_trend' => 9.8,
+        'ads' => ['period_start' => '2026-12-03', 'period_end' => '2026-12-09', 'ad_spend' => 420.0, 'ad_spend_change' => 12.0, 'profit_after_ads' => -35.0, 'profit_after_ads_change' => null],
+    ]);
+
+    Native::test(Dashboard::class)
+        ->assertSee('Pub · 7 j')
+        ->assertSee('420 €')
+        ->assertSee('+12,0 % vs 7 j préc.')
+        ->assertSee('Profit après pub')
+        ->assertSee('-35 €');
+});
+
+it('opens the KPI tiles on the Bento lime then coral beats', function () {
+    fakeDashboardEndpoints();
+
+    $screen = Native::test(Dashboard::class);
+
+    expect(findNodeByRef($screen->tree(), 'dashboard-kpi-0')['style']['bg_color'] ?? null)->toContain('D4F25C')
+        ->and(findNodeByRef($screen->tree(), 'dashboard-kpi-1')['style']['bg_color'] ?? null)->toContain('FF6B4A');
+});
+
+it('keeps the shop\'s page permissions fresh from the summary', function () {
+    LocalState::current()->update(['shop_id' => 'shop-1']);
+    fakeDashboardEndpoints(shops: [
+        ['id' => 'shop-1', 'name' => 'Ma Boutique', 'currency' => 'EUR', 'sync_status' => 'idle', 'sync_error' => null, 'permissions' => ['forecasting' => 'none']],
+    ]);
+
+    Native::test(Dashboard::class);
+
+    expect(LocalState::current()->fresh()->canRead('forecasting'))->toBeFalse();
 });

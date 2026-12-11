@@ -50,7 +50,9 @@
         @endif
 
         {{-- Hero: the day's CA on the ink hero with its figure in lime, its hourly bars and the
-        progress against the day's forecast. --}}
+        progress against the day's forecast. Hidden, like every revenue block, from members
+        whose role can't read the revenue page. --}}
+        @if ($metrics !== null)
         <column ref="dashboard-hero" class="w-full rounded-[28] bg-theme-hero p-5 shadow-lg">
             <row class="w-full items-center gap-2">
                 <column class="h-[22] w-[22] items-center justify-center rounded-[7] bg-white/14">
@@ -83,19 +85,27 @@
                 </row>
             @endif
         </column>
+        @endif
 
+        {{-- Bento colour rhythm: next to the ink hero the tiles open on lime, then coral, then cream. --}}
         @foreach (array_chunk($this->kpis(), 2) as $kpiRow)
+            @php $rowIndex = $loop->index; @endphp
             <row class="w-full gap-3">
                 @foreach ($kpiRow as $kpi)
-                    <column class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
+                    @php
+                        $beat = $rowIndex === 0 ? $loop->index : null;
+                        $tileBg = match ($beat) { 0 => 'bg-[#D4F25C]', 1 => 'bg-[#FF6B4A]', default => 'bg-theme-surface border border-theme-card-line' };
+                        $ink = $beat === null ? null : 'text-[#17170F]';
+                    @endphp
+                    <column ref="dashboard-kpi-{{ $rowIndex * 2 + $loop->index }}" class="flex-1 rounded-3xl {{ $tileBg }} shadow-sm p-[14]">
                         <row class="w-full items-center justify-between">
-                            <text font="medium" class="{{ $overline }}">{{ $kpi['label'] }}</text>
-                            <column class="h-[26] w-[26] items-center justify-center rounded-lg bg-theme-surface-variant">
-                                <native:icon :ios="$kpi['ios']" :android="$kpi['android']" :size="14" class="text-theme-on-surface-variant" />
+                            <text font="medium" class="text-xs uppercase tracking-wide {{ $ink ?? 'text-theme-on-surface-variant' }}">{{ $kpi['label'] }}</text>
+                            <column class="h-[26] w-[26] items-center justify-center rounded-lg {{ $beat === null ? 'bg-theme-surface-variant' : 'bg-[#17170F]/8' }}">
+                                <native:icon :ios="$kpi['ios']" :android="$kpi['android']" :size="14" class="{{ $ink ?? 'text-theme-on-surface-variant' }}" />
                             </column>
                         </row>
-                        <text font="display" class="mt-[6] text-[22] tracking-tight text-theme-on-surface" content-transition="numeric" animate-duration="450" animate-easing="ease-out">{{ $kpi['value'] }}</text>
-                        <text font="{{ $kpi['tone'] ? 'semibold' : 'default' }}" class="mt-1 text-xs {{ $kpi['tone'] ? 'text-theme-'.$kpi['tone'].'-fg' : 'text-theme-on-surface-variant' }}">{{ $kpi['hint'] }}</text>
+                        <text font="display" class="mt-[6] text-[22] tracking-tight {{ $ink ?? 'text-theme-on-surface' }}" content-transition="numeric" animate-duration="450" animate-easing="ease-out">{{ $kpi['value'] }}</text>
+                        <text font="{{ $kpi['tone'] ? 'semibold' : 'default' }}" class="mt-1 text-xs {{ $ink ?? ($kpi['tone'] ? 'text-theme-'.$kpi['tone'].'-fg' : 'text-theme-on-surface-variant') }}">{{ $kpi['hint'] }}</text>
                     </column>
                 @endforeach
             </row>
@@ -174,6 +184,7 @@
             </column>
         @endif
 
+        @if ($revenue30d !== null)
         <column ref="dashboard-revenue-30d" class="{{ $card }} p-4">
             <row class="w-full items-end justify-between">
                 <text font="semibold" class="text-base text-theme-on-surface">CA sur 30 jours</text>
@@ -193,7 +204,9 @@
                 class="w-full h-[140] mt-3"
             />
         </column>
+        @endif
 
+        @if ($topProducts !== null)
         <column ref="dashboard-top-products" class="{{ $card }} px-4 pt-4 pb-[6]">
             <row class="w-full items-end justify-between">
                 <text font="semibold" class="text-base text-theme-on-surface">Top 5 produits · {{ $dayWord }}</text>
@@ -225,8 +238,10 @@
                 <text ref="dashboard-top-products-empty" class="py-3 text-sm text-theme-on-surface-variant">Aucune vente {{ $dayWord }}.</text>
             @endforelse
         </column>
+        @endif
 
         <row class="w-full gap-3">
+            @if ($stockStats !== null || $threatenedRevenue !== null)
             <pressable ref="dashboard-stockouts" class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]" @navigate="'/stock/restock'">
                 <row class="w-full items-center justify-between">
                     <text font="medium" class="{{ $overline }}">Ruptures 7 j</text>
@@ -236,8 +251,9 @@
                     <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" ref="dashboard-kpi-critical-stock" font="display" class="text-[26] text-theme-on-surface">{{ $this->criticalStockCount() }}</text>
                     <text font="semibold" class="text-[13] {{ $this->criticalStockCount() > 0 ? 'text-theme-warning-fg' : 'text-theme-success-fg' }}">{{ $this->criticalStockCount() > 0 ? 'À surveiller' : 'Rien à signaler' }}</text>
                 </row>
-                <text class="mt-1 text-xs leading-[16px] text-theme-ink-muted">{{ $threatenedRevenue > 0 ? Money::format($threatenedRevenue, 0).' de CA menacé · réapprovisionner' : 'Aucun CA menacé' }}</text>
+                <text ref="dashboard-revenue-at-risk" class="mt-1 text-xs leading-[16px] text-theme-ink-muted">{{ $threatenedRevenue > 0 ? Money::format($threatenedRevenue, 0).' de CA menacé · réapprovisionner' : 'Aucun CA menacé' }}</text>
             </pressable>
+            @endif
             <column ref="dashboard-next-event" class="flex-1 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                 <text font="medium" class="{{ $overline }}">Prochain événement</text>
                 @if ($event = $this->nextEvent())

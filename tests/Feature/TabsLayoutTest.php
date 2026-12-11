@@ -96,7 +96,7 @@ it('draws no native nav bar: the header row lives in the screen content', functi
 });
 
 it('shows the unread alert count on the header bell', function () {
-    Http::fake(['*/alerts/stats*' => Http::response(['stats' => ['unread' => 3]], 200)]);
+    Http::fake(['*/dashboard/summary*' => Http::response(['alert_stats' => ['incident' => 1, 'action' => 2, 'signal' => 0, 'total' => 3]], 200)]);
     fakeTabsLayoutEndpoints();
 
     $screen = Native::test(Dashboard::class, layout: TabsLayout::class);

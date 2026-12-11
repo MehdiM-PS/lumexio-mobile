@@ -36,7 +36,8 @@ class Dashboard extends NativeComponent
      */
     private const int DAY_SWITCH_HOUR = 14;
 
-    public array $metrics = [];
+    /** Null when the member's role can't read the revenue page: the revenue blocks hide. */
+    public ?array $metrics = null;
 
     public bool $loading = true;
 
@@ -48,29 +49,29 @@ class Dashboard extends NativeComponent
 
     public ?array $widgets = null;
 
-    /** GET /dashboard/insights — {synthesis, items: [{kind, tone, icon, text, link}]}. */
+    /** {synthesis, items: [{kind, tone, icon, text, link}]}. */
     public ?array $insights = null;
 
-    /** GET /dashboard/top-products — the day's 5 best sellers. */
-    public array $topProducts = [];
+    /** The day's 5 best sellers; null without the revenue page. */
+    public ?array $topProducts = null;
 
     /** GET /dashboard/status — {next_event: {name, days}, last_sync_at}. */
     public array $status = [];
 
-    /** Daily CA over the last 30 days, from GET /dashboard/charts. */
-    public array $revenue30d = ['labels' => [], 'revenue' => []];
+    /** Daily CA over the last 30 days; null without the revenue page. */
+    public ?array $revenue30d = null;
 
-    /** Selected day's CA per hour (0–23), bucketed from GET /orders. */
+    /** Selected day's tax-excluded CA per hour (0–23). */
     public array $hourlyRevenue = [];
 
     /** Current goals (GET /shops/{shop}/goals), at most two, for the Objectifs card. */
     public array $goals = [];
 
-    /** Stock-depletion stats from GET /stock-depletion (critical, out_of_stock, …). */
-    public array $stockStats = [];
+    /** Stock-depletion stats (critical, out_of_stock, …); null without the stock depletion page. */
+    public ?array $stockStats = null;
 
-    /** Estimated CA lost to the ruptures expected within 7 days. */
-    public float $threatenedRevenue = 0;
+    /** CA the best-sellers stocking out within 7 days put at risk; null without the stock page. */
+    public ?float $threatenedRevenue = null;
 
     public function mount(): void
     {
@@ -130,116 +131,59 @@ class Dashboard extends NativeComponent
         $this->loading = true;
         $this->resetApiError();
 
-        $day = ['day' => $this->dayScopeValue()];
-        $shopId = LocalState::current()->shop_id;
+        $summary = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/summary', ['day' => $this->dayScopeValue()]));
 
-        $r = $this->callApiMany([
-            'me' => ['/auth/me'],
-            'metrics' => ['/dashboard/metrics', $day],
-            'widgets' => ['/dashboard/widgets', $day],
-            'insights' => ['/dashboard/insights', $day],
-            'topProducts' => ['/dashboard/top-products', $day],
-            'status' => ['/dashboard/status'],
-            'charts' => ['/dashboard/charts', [
-                'start_date' => now()->subDays(29)->toDateString(),
-                'end_date' => now()->toDateString(),
-            ]],
-            'stockDepletion' => ['/stock-depletion'],
-            'restock' => ['/restock', ['urgency' => 'week']],
-            'alertStats' => ['/alerts/stats'],
-            'shops' => ['/shops'],
-            'orders' => ['/orders', $this->hourlyOrdersQuery(1)],
-        ] + (filled($shopId) ? ['goals' => ["/shops/{$shopId}/goals"]] : []));
-        ['metrics' => $metrics, 'widgets' => $widgets, 'insights' => $insights, 'topProducts' => $topProducts,
-            'status' => $status, 'charts' => $charts, 'stockDepletion' => $stockDepletion, 'restock' => $restock,
-            'alertStats' => $alertStats, 'shops' => $shops] = $r;
-        $goals = $r['goals'] ?? null;
+        $this->loading = false;
 
-        $this->currentUser = $r['me']['user'] ?? $this->currentUser;
+        if ($summary === null) {
+            return;
+        }
 
-        $this->metrics = $metrics['metrics'] ?? [];
-        $this->widgets = $widgets['widgets'] ?? null;
-        $this->insights = $insights['insights'] ?? null;
-        $this->topProducts = array_slice($topProducts['products'] ?? [], 0, 5);
-        $this->status = $status ?? [];
-        $this->revenue30d = $charts['revenue_margin'] ?? ['labels' => [], 'revenue' => []];
-        $this->goals = collect($goals['goals'] ?? [])
+        $this->currentUser = $summary['user'] ?? $this->currentUser;
+        $this->metrics = $summary['metrics'] ?? null;
+        $this->widgets = $summary['widgets'] ?? null;
+        $this->insights = $summary['insights'] ?? null;
+        $this->topProducts = isset($summary['top_products']) ? array_slice($summary['top_products'], 0, 5) : null;
+        $this->status = $summary['status'] ?? [];
+        $this->revenue30d = $summary['charts']['revenue_margin'] ?? null;
+        $this->goals = collect($summary['goals'] ?? [])
             ->reject(fn (array $goal) => $goal['current_period']['is_upcoming'] ?? false)
             ->take(2)
             ->values()
             ->all();
-        $this->stockStats = $stockDepletion['stats'] ?? [];
-        $this->threatenedRevenue = $this->estimateThreatenedRevenue($restock['suggestions'] ?? []);
-        $this->hourlyRevenue = $this->loadHourlyRevenue($r['orders']);
+        $this->stockStats = $summary['stock_depletion']['stats'] ?? null;
+        $this->threatenedRevenue = isset($summary['revenue_at_risk']) ? (float) $summary['revenue_at_risk'] : null;
+        $this->hourlyRevenue = isset($summary['hourly_revenue']) ? array_map('floatval', $summary['hourly_revenue']) : [];
 
-        $currentShop = filled($shopId)
-            ? collect($shops['shops'] ?? [])->firstWhere('id', $shopId)
-            : null;
+        $this->rememberCurrentShop($summary['shops'] ?? null, $summary['alert_stats'] ?? null);
+    }
+
+    /**
+     * Sync banner of the selected shop, and its name, currency and page permissions kept fresh.
+     *
+     * @param  list<array<string, mixed>>|null  $shops
+     * @param  array<string, int>|null  $alertStats
+     */
+    private function rememberCurrentShop(?array $shops, ?array $alertStats): void
+    {
+        $state = LocalState::current();
+        $currentShop = filled($state->shop_id) ? collect($shops ?? [])->firstWhere('id', $state->shop_id) : null;
 
         $this->syncStatus = $currentShop['sync_status'] ?? null;
         $this->syncError = $currentShop['sync_error'] ?? null;
-        LocalState::current()->update([
-            'active_shop_name' => $currentShop['name'] ?? LocalState::current()->active_shop_name,
-            'active_shop_currency' => $currentShop['currency'] ?? LocalState::current()->active_shop_currency,
-            'unread_alert_count' => $alertStats['stats']['unread'] ?? LocalState::current()->unread_alert_count,
-        ]);
 
-        $this->loading = false;
-    }
-
-    /**
-     * The API has no hourly breakdown, so the day's valid orders are bucketed
-     * by hour here — the same tax-excluded sum the web dashboard's hourly
-     * chart draws.
-     *
-     * @return list<float>
-     */
-    private function loadHourlyRevenue(?array $firstPage): array
-    {
-        $hours = array_fill(0, 24, 0.0);
-
-        // ponytail: capped at 3 pages (300 orders) per day; a server-side hourly endpoint if a shop outgrows it.
-        for ($page = 1, $response = $firstPage; $response !== null && $page <= 3; $page++) {
-            foreach ($response['orders'] ?? [] as $order) {
-                if (($order['valid'] ?? true) && filled($order['order_date'] ?? null)) {
-                    $hours[Carbon::parse($order['order_date'])->setTimezone(config('app.timezone'))->hour] += (float) ($order['total_paid_tax_excl'] ?? 0);
-                }
-            }
-
-            $response = $page < ($response['pagination']['last_page'] ?? 1)
-                ? $this->callApi(fn () => app(LumexioApi::class)->get('/orders', $this->hourlyOrdersQuery($page + 1)))
-                : null;
+        if ($currentShop !== null) {
+            $state->rememberShop($currentShop);
         }
 
-        return $hours;
-    }
-
-    /** @return array<string, mixed> */
-    private function hourlyOrdersQuery(int $page): array
-    {
-        $date = ($this->dayScope === 1 ? today() : today()->subDay())->toDateString();
-
-        return ['start_date' => $date, 'end_date' => $date, 'per_page' => 100, 'page' => $page];
-    }
-
-    /**
-     * CA the 7-day ruptures would cost: each product's daily demand × sale
-     * price × the days it'd be out of stock within the week.
-     *
-     * @param  list<array<string, mixed>>  $suggestions
-     */
-    private function estimateThreatenedRevenue(array $suggestions): float
-    {
-        return round(collect($suggestions)->sum(function (array $item): float {
-            $daysOut = 7 - max(0, (int) ($item['days_until_stockout'] ?? 7));
-
-            return $daysOut * ((float) ($item['demand_30d'] ?? 0) / 30) * (float) ($item['sale_price'] ?? 0);
-        }), 2);
+        if ($alertStats !== null) {
+            $state->update(['unread_alert_count' => (int) ($alertStats['total'] ?? 0)]);
+        }
     }
 
     public function criticalStockCount(): int
     {
-        return (int) ($this->stockStats['critical'] ?? 0);
+        return (int) (($this->stockStats ?? [])['critical'] ?? 0);
     }
 
     /** "Lundi 19 octobre · Sync il y a 4 min". */
@@ -288,34 +232,72 @@ class Dashboard extends NativeComponent
         $avgChange = $this->widgets['avg_cart_change'] ?? null;
         $weekTrend = $this->widgets['week_trend'] ?? null;
 
-        return [
-            [
+        $kpis = [
+            $this->metrics === null ? null : [
                 'label' => 'Commandes',
                 'value' => number_format((int) ($this->metrics['orders_today'] ?? 0), 0, ',', ' '),
                 'hint' => $this->dayWord(),
                 'tone' => null,
                 'ios' => Ios::Bag, 'android' => AndroidOutlined::ShoppingBag,
             ],
-            [
+            ($this->widgets['avg_cart'] ?? null) === null ? null : [
                 'label' => 'Panier moyen',
                 'value' => Money::format($this->widgets['avg_cart'] ?? 0),
                 'hint' => $avgChange === null ? $this->dayWord() : $this->signedPercent($avgChange).' vs '.$this->comparisonDayLabel(),
                 'tone' => $avgChange === null ? null : ($avgChange >= 0 ? 'success' : 'danger'),
                 'ios' => Ios::CartCircle, 'android' => AndroidOutlined::ShoppingCart,
             ],
-            [
+            ($this->widgets['new_customers'] ?? null) === null ? null : [
                 'label' => 'Nvx clients',
                 'value' => number_format((int) ($this->widgets['new_customers'] ?? 0), 0, ',', ' '),
                 'hint' => $this->dayWord(),
                 'tone' => null,
                 'ios' => Ios::PersonBadgePlus, 'android' => AndroidOutlined::PersonAdd,
             ],
-            [
+            ($this->widgets['week_revenue'] ?? null) === null ? null : [
                 'label' => 'Cette semaine',
                 'value' => Money::format($this->widgets['week_revenue'] ?? 0, 0),
                 'hint' => $weekTrend === null ? '' : $this->signedPercent($weekTrend).' vs sem. préc.',
                 'tone' => $weekTrend === null ? null : ($weekTrend >= 0 ? 'success' : 'danger'),
                 'ios' => Ios::Calendar, 'android' => AndroidOutlined::CalendarMonth,
+            ],
+            ...$this->adKpis(),
+        ];
+
+        return array_values(array_filter($kpis));
+    }
+
+    /**
+     * Ad spend and profit after ads over the last 7 full days, when an ad account is connected.
+     *
+     * @return list<array{label: string, value: string, hint: string, tone: ?string, ios: Ios, android: AndroidOutlined}>
+     */
+    private function adKpis(): array
+    {
+        $ads = $this->widgets['ads'] ?? null;
+
+        if (! is_array($ads)) {
+            return [];
+        }
+
+        $spendChange = $ads['ad_spend_change'] ?? null;
+        $profitChange = $ads['profit_after_ads_change'] ?? null;
+        $profit = (float) ($ads['profit_after_ads'] ?? 0);
+
+        return [
+            [
+                'label' => 'Pub · 7 j',
+                'value' => Money::format($ads['ad_spend'] ?? 0, 0),
+                'hint' => $spendChange === null ? '7 derniers jours' : $this->signedPercent($spendChange).' vs 7 j préc.',
+                'tone' => null,
+                'ios' => Ios::Megaphone, 'android' => AndroidOutlined::Campaign,
+            ],
+            [
+                'label' => 'Profit après pub',
+                'value' => Money::format($profit, 0),
+                'hint' => $profitChange === null ? '7 derniers jours' : $this->signedPercent($profitChange).' vs 7 j préc.',
+                'tone' => $profit >= 0 ? 'success' : 'danger',
+                'ios' => Ios::EurosignCircle, 'android' => AndroidOutlined::EuroSymbol,
             ],
         ];
     }
@@ -409,13 +391,13 @@ class Dashboard extends NativeComponent
 
     public function revenue30dTotal(): float
     {
-        return (float) array_sum($this->revenue30d['revenue'] ?? []);
+        return (float) array_sum(($this->revenue30d ?? [])['revenue'] ?? []);
     }
 
     /** Five evenly spaced date ticks under the 30-day curve. */
     public function revenue30dTicks(): array
     {
-        $labels = $this->revenue30d['labels'] ?? [];
+        $labels = ($this->revenue30d ?? [])['labels'] ?? [];
         $last = count($labels) - 1;
 
         return $last < 1 ? $labels : array_map(fn (int $i) => $labels[(int) round($i * $last / 4)], range(0, 4));
