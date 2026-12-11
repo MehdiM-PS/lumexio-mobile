@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\LocalState;
 use App\NativeComponents\Screens\ItemDetail;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -28,12 +29,18 @@ function fakeItemDetailEndpoints(?array $product = null, array $history = []): v
 {
     Http::fake([
         '*/products/stock-history*' => Http::response(['history' => $history ?: [
-            ['date' => '2026-10-19', 'date_formatted' => '19/10', 'quantity' => 18, 'quantity_sold' => 6],
-            ['date' => '2026-10-18', 'date_formatted' => '18/10', 'quantity' => 24, 'quantity_sold' => 4],
-            ['date' => '2026-10-17', 'date_formatted' => '17/10', 'quantity' => 40, 'quantity_sold' => 2],
+            ['date' => '2026-10-19', 'date_formatted' => '19/10', 'quantity' => 18, 'closing_quantity' => 18, 'quantity_sold' => 6, 'restocked_quantity' => 0, 'other_out_quantity' => 0, 'receptions' => []],
+            ['date' => '2026-10-18', 'date_formatted' => '18/10', 'quantity' => 24, 'closing_quantity' => 24, 'quantity_sold' => 4, 'restocked_quantity' => 0, 'other_out_quantity' => 12, 'receptions' => []],
+            ['date' => '2026-10-17', 'date_formatted' => '17/10', 'quantity' => 40, 'closing_quantity' => 40, 'quantity_sold' => 2, 'restocked_quantity' => 30, 'other_out_quantity' => 0, 'receptions' => [
+                ['public_id' => '9b1f0e64-1c2d-4e5f-8a9b-0c1d2e3f4a5b', 'reference' => 'CF-2026-014'],
+            ]],
+        ], 'totals' => [
+            'opening_quantity' => 12, 'quantity_sold' => 12, 'restocked_quantity' => 30, 'restock_days' => 1,
+            'other_out_quantity' => 12, 'closing_quantity' => 18, 'variation' => 6,
         ]], 200),
         '*/products/1/threshold' => Http::response(['product' => ['low_stock_threshold' => 30]], 200),
-        '*/products/1/lead-time' => Http::response(['product' => ['supplier_lead_time_days' => 7]], 200),
+        '*/products/1/lead-time' => Http::response(['product' => ['supplier_lead_time_days' => 7, 'own_supplier_lead_time_days' => 7, 'lead_time_follows_supplier' => false]], 200),
+        '*/products/1/order-terms' => Http::response(['product' => ['min_order_quantity' => 24, 'pack_size' => 12]], 200),
         '*/products/1*' => Http::response(['product' => $product ?? itemDetailProduct()], 200),
         '*/stock-subscriptions*' => Http::response(['subscriptions' => [['product_id' => 1, 'product_variant_id' => null, 'subscriber_count' => 7]]], 200),
     ]);
@@ -62,9 +69,28 @@ it('computes the stock history stats over the period', function () {
 
     $stats = collect(Native::test(ItemDetail::class, params: ['type' => 'product', 'id' => 1], data: ['item' => itemDetailProduct()])->instance()->historyStats())->pluck('value', 'label');
 
-    expect($stats['Variation'])->toBe('−22')
-        ->and($stats['Stock min'])->toBe('18')
-        ->and($stats['Total vendu'])->toBe('12');
+    expect($stats['Variation'])->toBe('+6')
+        ->and($stats['Stock min'])->toBe('18');
+});
+
+it('shows where the period\'s stock went: sold, restocked and other outs', function () {
+    fakeItemDetailEndpoints();
+
+    $movements = collect(Native::test(ItemDetail::class, params: ['type' => 'product', 'id' => 1], data: ['item' => itemDetailProduct()])->instance()->movementStats())->pluck('value', 'key');
+
+    expect($movements['sold'])->toBe('−12')
+        ->and($movements['restocked'])->toBe('+30')
+        ->and($movements['other-out'])->toBe('−12');
+});
+
+it('lists the supplier receptions of the period and opens them', function () {
+    fakeItemDetailEndpoints();
+
+    Native::test(ItemDetail::class, params: ['type' => 'product', 'id' => 1], data: ['item' => itemDetailProduct()])
+        ->assertSee('CF-2026-014')
+        ->assertSee('reçue le 17/10')
+        ->press('item-reception-9b1f0e64-1c2d-4e5f-8a9b-0c1d2e3f4a5b')
+        ->assertNavigatedTo('/supplier-orders/9b1f0e64-1c2d-4e5f-8a9b-0c1d2e3f4a5b');
 });
 
 it('re-fetches the stock history for another period', function () {
@@ -95,6 +121,56 @@ it('saves the supplier lead time', function () {
     $screen->press('item-lead-time-save');
 
     Http::assertSent(fn ($request) => str_ends_with((string) $request->url(), '/products/1/lead-time') && $request['supplier_lead_time_days'] === 7);
+});
+
+it('makes the product follow its supplier\'s lead time when the field is emptied', function () {
+    fakeItemDetailEndpoints();
+
+    $screen = Native::test(ItemDetail::class, params: ['type' => 'product', 'id' => 1], data: ['item' => itemDetailProduct()]);
+    $screen->set('leadTimeInput', '');
+    $screen->press('item-lead-time-save');
+
+    Http::assertSent(fn ($request) => str_ends_with((string) $request->url(), '/products/1/lead-time') && array_key_exists('supplier_lead_time_days', $request->data()) && $request['supplier_lead_time_days'] === null);
+});
+
+it('leaves the lead time field empty and names the supplier delay when the product follows it', function () {
+    fakeItemDetailEndpoints(itemDetailProduct(['supplier_lead_time_days' => 15, 'own_supplier_lead_time_days' => null, 'lead_time_follows_supplier' => true]));
+
+    $screen = Native::test(ItemDetail::class, params: ['type' => 'product', 'id' => 1], data: ['item' => itemDetailProduct()]);
+
+    expect($screen->get('leadTimeInput'))->toBe('');
+    $screen->assertSee('Délai fournisseur 15 j (fournisseur)')
+        ->assertSee('Vide : suit le délai du fournisseur (15 j).');
+});
+
+it('saves the minimum order quantity and pack size, clearing an empty one', function () {
+    fakeItemDetailEndpoints();
+
+    $screen = Native::test(ItemDetail::class, params: ['type' => 'product', 'id' => 1], data: ['item' => itemDetailProduct()]);
+    $screen->set('minOrderQuantityInput', '24');
+    $screen->set('packSizeInput', '');
+    $screen->press('item-order-terms-save');
+
+    Http::assertSent(fn ($request) => $request->method() === 'PATCH' && str_ends_with((string) $request->url(), '/products/1/order-terms')
+        && $request['min_order_quantity'] === 24 && $request['pack_size'] === null);
+    expect(findNodeByRef($screen->tree(), 'item-order-terms-saved'))->not->toBeNull();
+});
+
+it('flags a product whose stock the shop does not track', function () {
+    fakeItemDetailEndpoints(itemDetailProduct(['tracks_stock' => false]));
+
+    Native::test(ItemDetail::class, params: ['type' => 'product', 'id' => 1], data: ['item' => itemDetailProduct()])
+        ->assertSee('Stock non suivi')
+        ->assertMissingElement('column', fn (array $n): bool => ($n['ref'] ?? null) === 'item-days-left');
+});
+
+it('hides the settings from a member whose role can only read the stock page', function () {
+    LocalState::current()->update(['shop_permissions' => ['stock' => 'read']]);
+    fakeItemDetailEndpoints();
+
+    $screen = Native::test(ItemDetail::class, params: ['type' => 'product', 'id' => 1], data: ['item' => itemDetailProduct()]);
+
+    expect(findNodeByRef($screen->tree(), 'item-settings'))->toBeNull();
 });
 
 it('hides the settings for a variant', function () {

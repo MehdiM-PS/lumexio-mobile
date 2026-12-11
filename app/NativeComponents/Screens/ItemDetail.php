@@ -2,6 +2,7 @@
 
 namespace App\NativeComponents\Screens;
 
+use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Services\LumexioApi;
@@ -13,8 +14,9 @@ use Native\Mobile\Edge\NativeComponent;
 
 /**
  * Détail produit: AI stock prediction (days left, order-by date), KPIs,
- * stock history over a chosen period, and the alert threshold / supplier
- * lead time settings (products only — the API has no variant equivalent).
+ * stock history over a chosen period with its movements and supplier
+ * receptions, and the alert threshold, supplier lead time and order terms
+ * (products only: variants follow their product).
  */
 #[Lazy]
 class ItemDetail extends NativeComponent
@@ -26,8 +28,17 @@ class ItemDetail extends NativeComponent
 
     public array $item = [];
 
-    /** [{date, label, quantity, sold}] oldest first. */
+    /** [{date, label, quantity, sold, restocked, other_out, receptions}] oldest first. */
     public array $history = [];
+
+    /** Period totals: quantity_sold, restocked_quantity, other_out_quantity, variation… */
+    public array $historyTotals = [];
+
+    public string $minOrderQuantityInput = '';
+
+    public string $packSizeInput = '';
+
+    public bool $orderTermsSaved = false;
 
     public string $period = 'month';
 
@@ -59,8 +70,7 @@ class ItemDetail extends NativeComponent
         ]);
         $this->item['type'] ??= $this->param('type');
 
-        $this->thresholdInput = (string) ($this->item['low_stock_threshold'] ?? 0);
-        $this->leadTimeInput = (string) ($this->item['supplier_lead_time_days'] ?? 0);
+        $this->fillSettingInputs();
 
         $this->loadFromCache();
     }
@@ -83,8 +93,7 @@ class ItemDetail extends NativeComponent
 
         if ($product = $r['product']['product'] ?? null) {
             $this->item = array_merge($this->item, $product, ['type' => 'product']);
-            $this->thresholdInput = (string) ($this->item['low_stock_threshold'] ?? 0);
-            $this->leadTimeInput = (string) ($this->item['supplier_lead_time_days'] ?? 0);
+            $this->fillSettingInputs();
         }
 
         $this->waiters = (int) collect($r['subscriptions']['subscriptions'] ?? [])
@@ -94,6 +103,33 @@ class ItemDetail extends NativeComponent
             ->sum('subscriber_count');
 
         $this->setHistory($r['history']);
+    }
+
+    /**
+     * The lead time field holds the product's own lead time: empty when it follows its
+     * supplier (or the 15-day default), as on the web.
+     */
+    private function fillSettingInputs(): void
+    {
+        $ownLeadTime = array_key_exists('own_supplier_lead_time_days', $this->item)
+            ? $this->item['own_supplier_lead_time_days']
+            : ($this->item['supplier_lead_time_days'] ?? null);
+
+        $this->thresholdInput = (string) ($this->item['low_stock_threshold'] ?? 0);
+        $this->leadTimeInput = $ownLeadTime ? (string) $ownLeadTime : '';
+        $this->minOrderQuantityInput = (string) ($this->item['min_order_quantity'] ?? '');
+        $this->packSizeInput = (string) ($this->item['pack_size'] ?? '');
+    }
+
+    /** Whether the member's role may change the stock settings. */
+    public function canEdit(): bool
+    {
+        return LocalState::current()->canEdit('stock');
+    }
+
+    public function tracksStock(): bool
+    {
+        return ($this->item['tracks_stock'] ?? true) !== false;
     }
 
     /** @return array{0: string, 1: array<string, mixed>} */
@@ -121,11 +157,15 @@ class ItemDetail extends NativeComponent
             ->map(fn (array $row) => [
                 'date' => $row['date'] ?? null,
                 'label' => $row['date_formatted'] ?? '',
-                'quantity' => $row['quantity'],
+                'quantity' => $row['closing_quantity'] ?? $row['quantity'] ?? null,
                 'sold' => (int) ($row['quantity_sold'] ?? 0),
+                'restocked' => $row['restocked_quantity'] ?? null,
+                'other_out' => $row['other_out_quantity'] ?? null,
+                'receptions' => $row['receptions'] ?? [],
             ])
             ->values()
             ->all();
+        $this->historyTotals = $data['totals'] ?? [];
 
         $this->historyLabels = array_column($this->history, 'label');
         $this->historyQuantities = array_map(fn (array $row) => $row['quantity'] ?? 0, $this->history);
@@ -190,7 +230,8 @@ class ItemDetail extends NativeComponent
                 default => 'Commander avant le '.$orderBy->format('d/m'),
             },
             'stockout' => $days === null ? 'Pas de rupture prévue' : 'Rupture le '.today()->addDays($days)->format('d/m'),
-            'leadTime' => 'Délai fournisseur '.(int) ($this->item['supplier_lead_time_days'] ?? 0).' j',
+            'leadTime' => 'Délai fournisseur '.(int) ($this->item['supplier_lead_time_days'] ?? 0).' j'
+                .(($this->item['lead_time_follows_supplier'] ?? false) ? ' (fournisseur)' : ''),
         ];
     }
 
@@ -243,15 +284,57 @@ class ItemDetail extends NativeComponent
             return [];
         }
 
-        $variation = end($quantities) - $quantities[0];
+        $variation = $this->historyTotals['variation'] ?? (end($quantities) - $quantities[0]);
 
         return [
             ['label' => 'Variation', 'value' => ($variation >= 0 ? '+' : '−').abs($variation), 'tone' => $variation >= 0 ? 'success-fg' : 'danger-fg'],
             ['label' => 'Stock min', 'value' => (string) min($quantities), 'tone' => 'on-surface'],
             ['label' => 'Stock max', 'value' => (string) max($quantities), 'tone' => 'on-surface'],
             ['label' => 'Stock moy.', 'value' => (string) (int) round(array_sum($quantities) / count($quantities)), 'tone' => 'on-surface'],
-            ['label' => 'Total vendu', 'value' => (string) array_sum(array_column($this->history, 'sold')), 'tone' => 'on-surface'],
         ];
+    }
+
+    /**
+     * Where the period's stock went: units sold, restocked and gone out otherwise
+     * (inventory corrections, breakage…), from the API's net daily movements.
+     *
+     * @return list<array{key: string, label: string, value: string, tone: string}>
+     */
+    public function movementStats(): array
+    {
+        if ($this->historyTotals === []) {
+            return [];
+        }
+
+        return [
+            ['key' => 'sold', 'label' => 'Vendus', 'value' => '−'.(int) ($this->historyTotals['quantity_sold'] ?? 0), 'tone' => 'on-surface'],
+            ['key' => 'restocked', 'label' => 'Réassorts', 'value' => '+'.(int) ($this->historyTotals['restocked_quantity'] ?? 0), 'tone' => 'success-fg'],
+            ['key' => 'other-out', 'label' => 'Autres sorties', 'value' => '−'.(int) ($this->historyTotals['other_out_quantity'] ?? 0), 'tone' => 'warning-fg'],
+        ];
+    }
+
+    /**
+     * Supplier orders received during the period, newest first.
+     *
+     * @return list<array{public_id: string, reference: string, label: string}>
+     */
+    public function receptions(): array
+    {
+        return collect($this->history)
+            ->reverse()
+            ->flatMap(fn (array $row) => collect($row['receptions'])->map(fn (array $reception) => [
+                'public_id' => $reception['public_id'],
+                'reference' => $reception['reference'],
+                'label' => $row['label'],
+            ]))
+            ->unique('public_id')
+            ->values()
+            ->all();
+    }
+
+    public function openReception(string $publicId): void
+    {
+        $this->navigate('/supplier-orders/'.$publicId);
     }
 
     public function saveThreshold(): void
@@ -277,15 +360,46 @@ class ItemDetail extends NativeComponent
 
         $data = $this->callApi(fn () => app(LumexioApi::class)->patch(
             '/products/'.$this->item['id'].'/lead-time',
-            ['supplier_lead_time_days' => (int) $this->leadTimeInput],
+            ['supplier_lead_time_days' => filled($this->leadTimeInput) ? (int) $this->leadTimeInput : null],
         ));
 
         if ($data !== null) {
-            $this->item['supplier_lead_time_days'] = $data['product']['supplier_lead_time_days'];
+            $this->item = array_merge($this->item, $data['product'] ?? []);
             $this->leadTimeSaved = true;
-        } else {
-            $this->leadTimeInput = (string) $this->item['supplier_lead_time_days'];
         }
+
+        $this->fillSettingInputs();
+    }
+
+    /** Minimum order quantity and pack size; an empty field clears it. */
+    public function saveOrderTerms(): void
+    {
+        $this->resetApiError();
+
+        $data = $this->callApi(fn () => app(LumexioApi::class)->patch(
+            '/products/'.$this->item['id'].'/order-terms',
+            [
+                'min_order_quantity' => filled($this->minOrderQuantityInput) ? (int) $this->minOrderQuantityInput : null,
+                'pack_size' => filled($this->packSizeInput) ? (int) $this->packSizeInput : null,
+            ],
+        ));
+
+        if ($data !== null) {
+            $this->item = array_merge($this->item, $data['product'] ?? []);
+            $this->orderTermsSaved = true;
+        }
+
+        $this->fillSettingInputs();
+    }
+
+    public function updatedMinOrderQuantityInput(): void
+    {
+        $this->orderTermsSaved = false;
+    }
+
+    public function updatedPackSizeInput(): void
+    {
+        $this->orderTermsSaved = false;
     }
 
     public function updatedThresholdInput(): void

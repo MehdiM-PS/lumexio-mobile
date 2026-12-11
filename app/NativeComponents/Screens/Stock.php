@@ -40,6 +40,7 @@ class Stock extends NativeComponent
         'd7' => ['label' => 'Urgent', 'soft' => 'danger-soft', 'fg' => 'danger-fg', 'dot' => 'destructive'],
         'd30' => ['label' => 'Attention', 'soft' => 'warning-soft', 'fg' => 'warning-fg', 'dot' => 'warning'],
         'ok' => ['label' => 'OK', 'soft' => 'success-soft', 'fg' => 'success-fg', 'dot' => 'success'],
+        'untracked' => ['label' => 'Non suivi', 'soft' => 'surface-variant', 'fg' => 'ink-muted', 'dot' => 'line-strong'],
     ];
 
     public string $statusFilter = 'all';
@@ -157,6 +158,7 @@ class Stock extends NativeComponent
         $days = $item['days_until_stockout'] ?? null;
 
         return match (true) {
+            ($item['tracks_stock'] ?? true) === false => 'untracked',
             (int) $item['quantity'] <= 0 => 'out',
             $days !== null && $days <= 7 => 'd7',
             $days !== null && $days <= 30 => 'd30',
@@ -203,11 +205,19 @@ class Stock extends NativeComponent
                     'badge' => self::BADGES[$status],
                     'quantity' => number_format((int) $item['quantity'], 0, ',', ' '),
                     'expected' => ($item['expected_quantity'] ?? 0) > 0 ? '+'.$item['expected_quantity'].' attendu' : '',
-                    'days' => $status === 'out' ? 'Rupture' : ($days === null ? '—' : $days.' j'),
-                    'cover' => $status === 'out' ? 0 : ($days === null ? 100 : (int) min(100, round($days / 30 * 100))),
+                    'days' => match (true) {
+                        $status === 'untracked' => '—',
+                        $status === 'out' => 'Rupture',
+                        default => $days === null ? '—' : $days.' j',
+                    },
+                    'cover' => match (true) {
+                        $status === 'untracked', $status === 'out' => 0,
+                        default => $days === null ? 100 : (int) min(100, round($days / 30 * 100)),
+                    },
                     'reorder' => ($item['recommended_reorder_quantity'] ?? 0) > 0 ? number_format((int) $item['recommended_reorder_quantity'], 0, ',', ' ') : '—',
                     'demand' => $item['demand_30d'] ?? '—',
                     'when' => match (true) {
+                        $status === 'untracked' => 'Stock non suivi par la boutique',
                         $status === 'ok' => 'Aucune commande nécessaire',
                         $status === 'out' || $orderBy === null || $orderBy->lte(today()) => 'Commander maintenant',
                         default => 'Commander avant le '.$orderBy->format('d/m'),

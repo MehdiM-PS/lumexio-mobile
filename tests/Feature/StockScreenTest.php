@@ -84,6 +84,19 @@ it('filters rows by status card', function () {
     $screen->assertSee('Savon Lavande')->assertDontSee('Bougie Figuier 220 g');
 });
 
+it('marks a product whose stock the shop does not track instead of calling it out of stock', function () {
+    fakeStockScreenEndpoints([
+        stockPrediction(['id' => 4, 'name' => 'Carte cadeau', 'quantity' => 0, 'days_until_stockout' => null, 'tracks_stock' => false]),
+    ]);
+
+    $screen = Native::test(Stock::class)
+        ->assertSee('Non suivi')
+        ->assertSee('Stock non suivi par la boutique')
+        ->assertDontSee('Commander maintenant');
+
+    $screen->press('stock-status-out')->assertDontSee('Carte cadeau');
+});
+
 it('opens a product on its item detail', function () {
     fakeStockScreenEndpoints([stockPrediction()]);
 
