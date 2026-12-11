@@ -104,3 +104,43 @@ it('is fully accessible', function () {
 
     Native::test(Recommendations::class)->assertAccessible();
 });
+
+it('shows the web follow-up badge for each done recommendation status', function (?string $status, string $label) {
+    fakeRecommendationsScreenEndpoints(actioned: [actionRecommendation(['id' => 5, 'type' => 'price_opportunity', 'actioned_status' => $status])]);
+
+    $screen = Native::test(Recommendations::class);
+    $screen->press('recommendations-view-1');
+
+    expect(findNodeByRef($screen->tree(), 'recommendation-closed-5-status')['props']['text'] ?? null)->toBe($label);
+})->with([
+    'resolved' => ['resolved', 'Résolue — le signal a disparu'],
+    'monitoring' => ['monitoring', 'Encore détectée — à ajuster'],
+    'observing' => ['observing', 'En observation — effet mesuré à 30 jours'],
+    'effective' => ['effective', 'A fait vendre'],
+    'no effect' => ['no_effect', 'Sans effet sur les ventes'],
+    'price unchanged' => ['price_unchanged', 'Prix inchangé'],
+    'unknown' => [null, 'Encore détectée — à ajuster'],
+]);
+
+it('shows the freshness label of an older recommendation', function () {
+    fakeRecommendationsScreenEndpoints([actionRecommendation(['freshness_label' => 'Actif depuis 3j'])]);
+
+    $screen = Native::test(Recommendations::class);
+
+    expect(findNodeByRef($screen->tree(), 'recommendation-1-freshness')['props']['text'] ?? null)->toBe('Actif depuis 3j');
+});
+
+it('hides the recommendation actions from a read-only member', function () {
+    LocalState::current()->update(['shop_permissions' => ['recommendations' => 'read']]);
+    fakeRecommendationsScreenEndpoints([actionRecommendation()], actioned: [actionRecommendation(['id' => 5, 'actioned_status' => 'resolved'])]);
+
+    $screen = Native::test(Recommendations::class);
+
+    expect(findNodeByRef($screen->tree(), 'recommendation-1-done'))->toBeNull()
+        ->and(findNodeByRef($screen->tree(), 'recommendation-1-reject'))->toBeNull();
+
+    $screen->press('recommendations-view-1');
+
+    expect(findNodeByRef($screen->tree(), 'recommendation-closed-5-undo'))->toBeNull()
+        ->and(findNodeByRef($screen->tree(), 'recommendation-closed-5-status'))->not->toBeNull();
+});

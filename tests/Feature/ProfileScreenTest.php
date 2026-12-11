@@ -5,12 +5,12 @@ use App\NativeComponents\Screens\Security;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
 
-function fakeProfileEndpoints(array $user = ['name' => 'Marie Chevalier', 'email' => 'marie@boutique-principale.fr']): void
+function fakeProfileEndpoints(array $user = ['first_name' => 'Marie', 'last_name' => 'Chevalier', 'name' => 'Marie Chevalier', 'email' => 'marie@boutique-principale.fr']): void
 {
     Http::fake([
         '*/api/v1/auth/me' => Http::response(['user' => $user]),
         '*/api/v1/auth/profile/pending-email' => Http::response(['user' => array_merge($user, ['pending_email' => null])]),
-        '*/api/v1/auth/profile' => Http::response(['user' => array_merge($user, ['name' => 'Marie Dupont'])]),
+        '*/api/v1/auth/profile' => Http::response(['user' => array_merge($user, ['last_name' => 'Dupont', 'name' => 'Marie Dupont'])]),
     ]);
 }
 
@@ -19,7 +19,8 @@ it('loads the current user into the form on mount', function () {
 
     $screen = Native::test(Profile::class);
 
-    expect($screen->get('nameInput'))->toBe('Marie Chevalier')
+    expect($screen->get('firstNameInput'))->toBe('Marie')
+        ->and($screen->get('lastNameInput'))->toBe('Chevalier')
         ->and($screen->get('emailInput'))->toBe('marie@boutique-principale.fr');
 });
 
@@ -27,9 +28,10 @@ it('saves the profile and reflects the server response', function () {
     fakeProfileEndpoints();
 
     $screen = Native::test(Profile::class);
-    $screen->set('nameInput', 'Marie Dupont')->call('save');
+    $screen->set('lastNameInput', 'Dupont')->call('save');
 
-    expect($screen->get('nameInput'))->toBe('Marie Dupont');
+    Http::assertSent(fn ($request) => $request->method() === 'PATCH' && $request['first_name'] === 'Marie' && $request['last_name'] === 'Dupont' && ! isset($request['name']));
+    expect($screen->get('lastNameInput'))->toBe('Dupont');
     expect($screen->get('lastApiError'))->toBeNull();
     expect(findNodeByRef($screen->tree(), 'profile-saved'))->not->toBeNull();
 });
@@ -112,4 +114,14 @@ it('surfaces a password-change server error and keeps the form filled', function
 
     expect($screen->get('lastApiError'))->not->toBeNull();
     expect($screen->get('currentPasswordInput'))->toBe('wrong');
+});
+
+it('splits a legacy single name field into first and last name', function () {
+    fakeProfileEndpoints(['name' => 'Jean de La Fontaine', 'email' => 'jean@example.com']);
+
+    $screen = Native::test(Profile::class);
+
+    expect($screen->get('firstNameInput'))->toBe('Jean')
+        ->and($screen->get('lastNameInput'))->toBe('de La Fontaine')
+        ->and(findNodeByRef($screen->tree(), 'profile-initials')['props']['text'] ?? null)->toBe('JD');
 });

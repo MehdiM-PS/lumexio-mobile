@@ -20,7 +20,7 @@ the explicit `back` (see supplier-form.blade.php). --}}
         <row class="w-full items-center gap-[14]">
             <column class="relative h-[66] w-[66]">
                 <column class="absolute left-0 top-0 h-[64] w-[64] items-center justify-center rounded-full bg-theme-primary-tint">
-                    <text ref="profile-initials" font="display" class="text-2xl text-theme-primary-fg">{{ $this->accountInitialsFor($nameInput) }}</text>
+                    <text ref="profile-initials" font="display" class="text-2xl text-theme-primary-fg">{{ $this->accountInitials() }}</text>
                 </column>
                 <column class="absolute right-0 bottom-0 h-[22] w-[22] items-center justify-center rounded-full bg-theme-primary border-theme-background border-[3]">
                     <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="10" class="text-theme-on-primary" />
@@ -46,10 +46,16 @@ the explicit `back` (see supplier-form.blade.php). --}}
                 </row>
             @endif
             <column class="w-full mt-[14] gap-[14]">
-                <column class="w-full gap-[6]">
-                    <text font="medium" class="{{ $label }}">Nom</text>
-                    <native:bare-text-input ref="profile-name-input" native:model="nameInput" a11y-label="Nom" class="{{ $field }}" />
-                </column>
+                <row class="w-full gap-[10]">
+                    <column class="flex-1 gap-[6]">
+                        <text font="medium" class="{{ $label }}">Prénom</text>
+                        <native:bare-text-input ref="profile-first-name-input" native:model="firstNameInput" a11y-label="Prénom" class="{{ $field }}" />
+                    </column>
+                    <column class="flex-1 gap-[6]">
+                        <text font="medium" class="{{ $label }}">Nom</text>
+                        <native:bare-text-input ref="profile-last-name-input" native:model="lastNameInput" a11y-label="Nom" class="{{ $field }}" />
+                    </column>
+                </row>
                 <column class="w-full gap-[6]">
                     <text font="medium" class="{{ $label }}">Email</text>
                     <native:bare-text-input ref="profile-email-input" native:model="emailInput" keyboard="email" a11y-label="Email" class="{{ $field }}" />

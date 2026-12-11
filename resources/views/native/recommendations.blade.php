@@ -71,10 +71,12 @@
                                     <text font="semibold" class="text-xs text-theme-ink-muted">{{ $card['type'] }}</text>
                                 </column>
                                 @if ($card['new'])
-                                    <row class="items-center gap-1">
+                                    <row ref="recommendation-{{ $card['id'] }}-freshness" class="items-center gap-1">
                                         <column class="h-[6] w-[6] rounded-full bg-theme-primary" />
                                         <text font="semibold" class="text-xs text-theme-primary-fg">Nouveau</text>
                                     </row>
+                                @elseif ($card['freshness'])
+                                    <text ref="recommendation-{{ $card['id'] }}-freshness" class="text-xs text-theme-on-surface-variant">{{ $card['freshness'] }}</text>
                                 @endif
                             </row>
                             <text font="semibold" class="mt-[10] text-base leading-[22px] text-theme-on-surface">{{ $card['title'] }}</text>
@@ -113,6 +115,7 @@
                                     @endforeach
                                 </column>
                             @endif
+                            @if ($this->canEdit())
                             <row class="w-full mt-[14] gap-2">
                                 <pressable ref="recommendation-{{ $card['id'] }}-reject" class="flex-1 h-[44] items-center justify-center rounded-xl border border-theme-outline bg-theme-surface" @press="reject({{ $card['id'] }})">
                                     <row class="items-center gap-[6]">
@@ -127,6 +130,7 @@
                                     </row>
                                 </pressable>
                             </row>
+                            @endif
                         </column>
                     </column>
                 @empty
@@ -141,8 +145,8 @@
                 <text font="semibold" class="ml-1 text-xs uppercase tracking-wider text-theme-on-surface-variant">{{ $viewIndex === 1 ? 'Effectuées · suivi de l’évolution' : 'Rejetées · ne seront plus proposées' }}</text>
                 @forelse ($this->closedCards() as $card)
                     @php
-                        $soft = ['success' => 'success-soft', 'primary' => 'primary-soft', 'muted' => 'surface-variant'][$card['tone']];
-                        $fg = ['success' => 'success-fg', 'primary' => 'primary-fg', 'muted' => 'on-surface-variant'][$card['tone']];
+                        $soft = ['success' => 'success-soft', 'info' => 'info-soft', 'warning' => 'warning-soft', 'muted' => 'surface-variant'][$card['tone']];
+                        $fg = ['success' => 'success-fg', 'info' => 'info-fg', 'warning' => 'warning-fg', 'muted' => 'on-surface-variant'][$card['tone']];
                     @endphp
                     <row ref="recommendation-closed-{{ $card['id'] }}" class="w-full items-start gap-3 rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-[14]">
                         <column class="h-[34] w-[34] items-center justify-center rounded-[10] bg-theme-{{ $soft }}">
@@ -150,11 +154,13 @@
                         </column>
                         <column class="flex-1 gap-1">
                             <text font="semibold" class="text-sm leading-[19px] text-theme-on-surface">{{ $card['title'] }}</text>
-                            <text font="semibold" class="text-xs text-theme-{{ $fg }}">{{ $card['status'] }}</text>
+                            <text ref="recommendation-closed-{{ $card['id'] }}-status" font="semibold" class="text-xs text-theme-{{ $fg }}">{{ $card['status'] }}</text>
                         </column>
+                        @if ($this->canEdit())
                         <pressable ref="recommendation-closed-{{ $card['id'] }}-undo" class="h-[34] px-3 items-center justify-center rounded-[10] border border-theme-outline bg-theme-surface" @press="{{ $card['method'] }}({{ $card['id'] }})">
                             <text font="semibold" class="text-[13] text-theme-ink-muted">{{ $card['undo'] }}</text>
                         </pressable>
+                        @endif
                     </row>
                 @empty
                     <column class="w-full items-center rounded-3xl border-theme-line-strong border-[1.5] px-5 py-8">

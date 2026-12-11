@@ -8,7 +8,7 @@ use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
- * Compte: name/email (the current password is only required to change the
+ * Compte: first name, last name and email (the current password is only required to change the
  * email, which then waits for confirmation). No appearance picker: the app
  * always follows the system appearance (see MISSING_API_ENDPOINTS.md).
  */
@@ -16,7 +16,9 @@ class Profile extends NativeComponent
 {
     use HandlesApiErrors;
 
-    public string $nameInput = '';
+    public string $firstNameInput = '';
+
+    public string $lastNameInput = '';
 
     public string $emailInput = '';
 
@@ -39,7 +41,13 @@ class Profile extends NativeComponent
 
     private function fill(array $user): void
     {
-        $this->nameInput = $user['name'] ?? $this->nameInput;
+        if (array_key_exists('first_name', $user)) {
+            $this->firstNameInput = (string) $user['first_name'];
+            $this->lastNameInput = (string) ($user['last_name'] ?? '');
+        } elseif (isset($user['name'])) {
+            [$this->firstNameInput, $this->lastNameInput] = array_pad(explode(' ', trim($user['name']), 2), 2, '');
+        }
+
         $this->emailInput = $user['email'] ?? $this->emailInput;
         $this->pendingEmail = $user['pending_email'] ?? null;
     }
@@ -50,7 +58,8 @@ class Profile extends NativeComponent
         $this->saving = true;
 
         $data = $this->callApi(fn () => app(LumexioApi::class)->patch('/auth/profile', array_filter([
-            'name' => $this->nameInput,
+            'first_name' => trim($this->firstNameInput),
+            'last_name' => trim($this->lastNameInput),
             'email' => $this->emailInput,
             'current_password' => $this->currentPasswordInput ?: null,
         ])));
@@ -64,7 +73,12 @@ class Profile extends NativeComponent
         $this->saving = false;
     }
 
-    public function updatedNameInput(): void
+    public function updatedFirstNameInput(): void
+    {
+        $this->saved = false;
+    }
+
+    public function updatedLastNameInput(): void
     {
         $this->saved = false;
     }
@@ -90,11 +104,9 @@ class Profile extends NativeComponent
         $this->navigate('/profile/security');
     }
 
-    public function accountInitialsFor(string $name): string
+    public function accountInitials(): string
     {
-        $parts = array_filter(explode(' ', trim($name)));
-
-        return mb_strtoupper(collect($parts)->map(fn ($p) => mb_substr($p, 0, 1))->take(2)->implode(''));
+        return mb_strtoupper(mb_substr(trim($this->firstNameInput), 0, 1).mb_substr(trim($this->lastNameInput), 0, 1));
     }
 
     public function render(): View

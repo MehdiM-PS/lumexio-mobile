@@ -32,6 +32,21 @@ class Recommendations extends NativeComponent
         'low' => ['label' => 'Suggestion', 'dot' => 'primary', 'soft' => 'primary-soft', 'fg' => 'primary-fg'],
     ];
 
+    /**
+     * The web's follow-up badge for a done recommendation (AiRecommendation `actioned_status`);
+     * any other status means the signal is still detected.
+     *
+     * @var array<string, array{label: string, tone: string}>
+     */
+    public const ACTIONED_STATUSES = [
+        'resolved' => ['label' => 'Résolue — le signal a disparu', 'tone' => 'success'],
+        'observing' => ['label' => 'En observation — effet mesuré à 30 jours', 'tone' => 'info'],
+        'effective' => ['label' => 'A fait vendre', 'tone' => 'success'],
+        'no_effect' => ['label' => 'Sans effet sur les ventes', 'tone' => 'muted'],
+        'price_unchanged' => ['label' => 'Prix inchangé', 'tone' => 'muted'],
+        'monitoring' => ['label' => 'Encore détectée — à ajuster', 'tone' => 'warning'],
+    ];
+
     public int $viewIndex = 0;
 
     public string $priorityFilter = 'all';
@@ -71,6 +86,12 @@ class Recommendations extends NativeComponent
     private function syncBadge(): void
     {
         LocalState::current()->update(['open_recommendation_count' => count($this->open)]);
+    }
+
+    /** Marking, rejecting and restoring need edit access to the Actions page of the current shop. */
+    public function canEdit(): bool
+    {
+        return LocalState::current()->canEdit('recommendations');
     }
 
     public function setView(int $index): void
@@ -130,6 +151,7 @@ class Recommendations extends NativeComponent
                 'priority' => self::PRIORITIES[$recommendation['priority']] ?? self::PRIORITIES['low'],
                 'type' => $this->typeLabel($recommendation),
                 'new' => ($recommendation['freshness_label'] ?? null) === 'Nouveau',
+                'freshness' => $recommendation['freshness_label'] ?? null,
                 'title' => $recommendation['title'],
                 'reference' => $recommendation['ref'] ?? null,
                 'description' => $recommendation['description'] ?? '',
@@ -144,14 +166,18 @@ class Recommendations extends NativeComponent
     public function closedCards(): array
     {
         if ($this->viewIndex === 1) {
-            return array_map(fn (array $recommendation) => [
-                'id' => $recommendation['id'],
-                'title' => $recommendation['title'],
-                'status' => ($recommendation['actioned_status'] ?? null) === 'resolved' ? 'Résolue — le signal a disparu' : 'Effectuée · suivi en cours',
-                'tone' => ($recommendation['actioned_status'] ?? null) === 'resolved' ? 'success' : 'primary',
-                'undo' => 'Rouvrir',
-                'method' => 'reopen',
-            ], $this->actioned);
+            return array_map(function (array $recommendation): array {
+                $status = self::ACTIONED_STATUSES[$recommendation['actioned_status'] ?? 'monitoring'] ?? self::ACTIONED_STATUSES['monitoring'];
+
+                return [
+                    'id' => $recommendation['id'],
+                    'title' => $recommendation['title'],
+                    'status' => $status['label'],
+                    'tone' => $status['tone'],
+                    'undo' => 'Rouvrir',
+                    'method' => 'reopen',
+                ];
+            }, $this->actioned);
         }
 
         return array_map(fn (array $recommendation) => [
