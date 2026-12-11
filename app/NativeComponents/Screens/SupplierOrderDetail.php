@@ -117,13 +117,14 @@ class SupplierOrderDetail extends NativeComponent
 
             return [
                 'id' => $item['id'],
-                'name' => trim(($item['product_name'] ?? '').' '.($item['variant_name'] ?? '')) ?: ($item['supplier_reference'] ?? 'Article'),
+                'name' => collect([$item['product_name'] ?? null, $item['variant_name'] ?? null])->filter()->implode(' — ') ?: ($item['supplier_reference'] ?? 'Article'),
                 'meta' => collect([
                     $item['variant_reference'] ?? $item['product_reference'] ?? null,
                     $quantity.' × '.Money::format($item['unit_cost'] ?? 0),
                 ])->filter()->implode(' · '),
                 'total' => Money::format($item['total_cost'] ?? 0, 0),
                 'quantity' => $quantity,
+                'deleted' => (bool) ($item['targets_deleted_stock'] ?? false),
                 'received' => $received,
                 'receivedPercent' => $quantity > 0 ? (int) round($received / $quantity * 100) : 0,
                 'complete' => $received >= $quantity,

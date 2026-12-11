@@ -60,6 +60,11 @@
                 <native:bare-text-input ref="supplier-address" native:model="address" keyboard="text" placeholder="Adresse postale" a11y-label="Adresse" class="{{ $field }}" />
             </column>
             <column class="w-full gap-[6]">
+                <text font="medium" class="{{ $label }}">Délai de livraison (jours)</text>
+                <native:bare-text-input ref="supplier-lead-time" native:model="leadTimeDays" keyboard="number" placeholder="15" a11y-label="Délai de livraison en jours" class="{{ $field }}" />
+                <text class="text-xs text-theme-on-surface-variant">Vide : 15 jours par défaut. Les produits de ce fournisseur suivent ce délai.</text>
+            </column>
+            <column class="w-full gap-[6]">
                 <text font="medium" class="{{ $label }}">Notes</text>
                 <native:bare-text-input ref="supplier-notes" native:model="notes" keyboard="text" placeholder="Conditions, délais, remarques…" a11y-label="Notes" class="{{ $field }}" />
             </column>

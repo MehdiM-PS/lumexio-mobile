@@ -89,7 +89,7 @@ class SupplierOrderForm extends NativeComponent
         $this->items = array_map(fn (array $item) => [
             'product_id' => $item['product_id'],
             'product_variant_id' => $item['product_variant_id'],
-            'name' => trim(($item['product_name'] ?? '').' '.($item['variant_name'] ?? '')),
+            'name' => collect([$item['product_name'] ?? null, $item['variant_name'] ?? null])->filter()->implode(' — '),
             'reference' => $item['variant_reference'] ?? $item['product_reference'] ?? '',
             'supplier_reference' => $item['supplier_reference'],
             'stock' => null,

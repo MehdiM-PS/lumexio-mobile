@@ -70,3 +70,17 @@ it('shows the create-mode title with no id param, and the edit-mode title with o
         'id' => 3, 'name' => 'Fournisseur Existant', 'contact_name' => null, 'email' => null, 'phone' => null, 'address' => null, 'notes' => null,
     ]])->assertNavTitle('Modifier le fournisseur');
 });
+
+it('sends the supplier delivery lead time, and null to keep the default', function () {
+    Http::fake(['*/suppliers*' => Http::response(['supplier' => ['id' => 3, 'name' => 'Fournisseur']], 200)]);
+
+    $screen = Native::test(SupplierForm::class, params: ['id' => 3], data: ['supplier' => ['id' => 3, 'name' => 'Fournisseur', 'lead_time_days' => 10]]);
+    expect($screen->get('leadTimeDays'))->toBe('10');
+
+    $screen->set('leadTimeDays', '21')->call('submit');
+    Http::assertSent(fn ($request) => $request->method() === 'PATCH' && $request['lead_time_days'] === 21);
+
+    $screen = Native::test(SupplierForm::class, params: ['id' => 3], data: ['supplier' => ['id' => 3, 'name' => 'Fournisseur', 'lead_time_days' => 10]]);
+    $screen->set('leadTimeDays', '')->call('submit');
+    Http::assertSent(fn ($request) => $request->method() === 'PATCH' && array_key_exists('lead_time_days', $request->data()) && $request['lead_time_days'] === null);
+});

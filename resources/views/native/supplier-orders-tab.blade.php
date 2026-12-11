@@ -44,8 +44,9 @@
                 >
                     <row class="w-full justify-between">
                         <text ref="so-{{ $order['id'] }}-reference" class="text-sm font-semibold text-theme-on-surface">{{ $order['reference'] }}</text>
-                        <row class="items-center rounded-full px-[8] py-[2] bg-[{{ $order['status_color'] }}]">
-                            <text class="text-xs font-medium">{{ $order['status_label'] }}</text>
+                        @php $statusTone = \App\Support\SupplierOrderPresenter::status($order['status'] ?? null); @endphp
+                        <row ref="so-{{ $order['id'] }}-status" class="items-center rounded-full px-[8] py-[2] bg-theme-{{ $statusTone['soft'] }}">
+                            <text class="text-xs font-medium text-theme-{{ $statusTone['fg'] }}">{{ $order['status_label'] }}</text>
                         </row>
                     </row>
                     <text class="text-sm text-theme-on-surface-variant">{{ $order['supplier']['name'] ?? '—' }}</text>

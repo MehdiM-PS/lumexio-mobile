@@ -132,6 +132,9 @@ explicit `back` (see supplier-form.blade.php). --}}
                         <text font="bold" class="text-sm text-theme-on-surface">{{ $item['total'] }}</text>
                     </row>
                     <text class="mt-[2] text-xs text-theme-on-surface-variant">{{ $item['meta'] }}</text>
+                    @if ($item['deleted'])
+                        <text ref="so-detail-item-{{ $item['id'] }}-deleted" class="mt-[2] text-xs text-theme-warning-fg">Produit supprimé de la boutique : la réception ne mettra pas son stock à jour.</text>
+                    @endif
                     @if ($status['step'] >= 2)
                         <row class="w-full mt-2 items-center gap-[10]">
                             <row class="flex-1 h-[6] rounded-full bg-theme-surface-variant">

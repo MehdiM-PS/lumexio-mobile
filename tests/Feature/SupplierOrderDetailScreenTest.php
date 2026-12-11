@@ -163,3 +163,14 @@ it('wraps its content in a refreshable element wired to loadDetail', function ()
     Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])])
         ->assertElement('refreshable', fn (array $n): bool => ($n['props']['on_refresh'] ?? null) === callbackIdFor('loadDetail'));
 });
+
+it('names a variant line with its product and flags lines of deleted products', function () {
+    $order = sampleSupplierOrderDetail(['id' => 'xyz-789', 'items' => [
+        ['id' => 1, 'supplier_reference' => 'REF-1', 'quantity' => 10, 'unit_cost' => 5.0, 'total_cost' => 50.0, 'received_quantity' => 0, 'product_id' => 1, 'product_variant_id' => 4, 'product_name' => 'T-shirt bleu', 'product_reference' => 'TS-BLUE', 'variant_name' => 'Taille M', 'variant_reference' => 'TS-BLUE-M', 'targets_deleted_stock' => true],
+    ]]);
+    fakeSupplierOrderDetailEndpoint($order);
+
+    Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => $order])
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-item-1-name' && ($n['props']['text'] ?? null) === 'T-shirt bleu — Taille M')
+        ->assertElement('text', fn (array $n): bool => ($n['ref'] ?? null) === 'so-detail-item-1-deleted');
+});
