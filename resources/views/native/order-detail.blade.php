@@ -29,8 +29,8 @@
 <refreshable fill @refresh="loadDetail">
 <column fill class="bg-theme-background gap-3 p-4">
     @if ($lastApiError)
-        <row ref="order-detail-error" class="w-full items-center gap-2 rounded-lg bg-theme-destructive/15 px-4 py-[10]">
-            <text class="flex-1 text-sm text-theme-destructive">{{ $lastApiError }}</text>
+        <row ref="order-detail-error" class="w-full items-center gap-2 rounded-2xl bg-theme-danger-soft px-4 py-[10]">
+            <text class="flex-1 text-sm text-theme-danger-fg">{{ $lastApiError }}</text>
         </row>
     @endif
 
@@ -51,6 +51,13 @@
         </text>
     @endif
 
+    @if (array_key_exists('attribution_channel', $order))
+        <row class="w-full justify-between">
+            <text class="text-sm text-theme-on-surface-variant">Canal d'acquisition</text>
+            <text ref="order-detail-channel" class="text-sm font-medium text-theme-on-surface">{{ \App\Support\AttributionChannel::label($order['attribution_channel']) }}</text>
+        </row>
+    @endif
+
     @if (! empty($order['customer']))
         <text class="text-base font-semibold text-theme-on-background">Client</text>
         <text class="text-sm text-theme-on-surface">
@@ -63,7 +70,7 @@
         <text class="text-base font-semibold text-theme-on-background">Articles</text>
         <column class="w-full gap-2">
             @foreach ($order['items'] as $item)
-                <row class="w-full justify-between rounded-lg bg-theme-surface-variant px-4 py-[10]">
+                <row class="w-full justify-between rounded-2xl bg-theme-surface px-4 py-[10]">
                     <column class="gap-0">
                         <text ref="order-detail-item-{{ $item['id'] }}-name" class="text-sm font-medium text-theme-on-surface">
                             {{ $item['product_name'] }}
@@ -89,15 +96,15 @@
     </row>
 
     @if (array_key_exists('margin', $order))
-        <text class="text-base font-semibold text-theme-on-background">Marge</text>
-        <row class="w-full justify-between">
-            <text class="text-sm text-theme-on-surface-variant">Coût d'achat</text>
-            <text class="text-sm text-theme-on-surface">{{ \App\Support\Money::format($order['purchase_cost'], 2) }}</text>
-        </row>
-        <row class="w-full justify-between">
-            <text class="text-sm text-theme-on-surface-variant">Frais fixe</text>
-            <text class="text-sm text-theme-on-surface">{{ \App\Support\Money::format($order['fixed_fee'], 2) }}</text>
-        </row>
+        <text ref="order-detail-margin" class="text-base font-semibold text-theme-on-background">Marge nette</text>
+        @foreach (['purchase_cost' => "Coût d'achat", 'shipping_cost' => 'Frais de livraison', 'payment_fee' => 'Frais de paiement', 'fixed_fee' => 'Frais fixes'] as $costKey => $costLabel)
+            @if ((float) ($order[$costKey] ?? 0) > 0)
+                <row ref="order-detail-{{ $costKey }}" class="w-full justify-between">
+                    <text class="text-sm text-theme-on-surface-variant">{{ $costLabel }}</text>
+                    <text class="text-sm text-theme-on-surface">−{{ \App\Support\Money::format($order[$costKey], 2) }}</text>
+                </row>
+            @endif
+        @endforeach
         {{-- Total HT sits directly above the Marge row (rather than up in
              the Total block, next to TTC) because it — not TTC — is the
              actual denominator of margin_rate. Keeping the two figures
@@ -112,11 +119,8 @@
         </row>
         <row class="w-full justify-between">
             <text class="text-sm text-theme-on-surface-variant">Marge</text>
-            <text class="text-sm font-semibold {{ $order['margin'] >= 0 ? 'text-theme-primary' : 'text-theme-destructive' }}">
-                {{ \App\Support\Money::format($order['margin'], 2) }}
-                @if ($order['margin_rate'] !== null)
-                    ({{ number_format($order['margin_rate'], 1, ',', ' ') }}%)
-                @endif
+            <text ref="order-detail-margin-value" class="text-sm font-semibold {{ $order['margin'] >= 0 ? 'text-theme-success-fg' : 'text-theme-danger-fg' }}">
+                {{ ($order['margin'] >= 0 ? '+' : '').\App\Support\Money::format($order['margin'], 2) }}{{ $order['margin_rate'] !== null ? ' ('.number_format($order['margin_rate'], 1, ',', ' ').' %)' : '' }}
             </text>
         </row>
     @endif

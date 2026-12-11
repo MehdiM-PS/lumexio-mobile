@@ -202,10 +202,10 @@ it('shows Total HT distinctly from Total TTC so it can be verified against the m
     $htNode = findNodeByRef($screen->tree(), 'order-detail-total-ht');
     expect($htNode['props']['text'] ?? null)->toBe('40,00 €');
 
-    // 29,00 / 40,00 = 72,5% — the reader should be able to verify this by
+    // 29,00 / 40,00 = 72,5 % — the reader should be able to verify this by
     // eye with Total HT and Marge sitting adjacent, unlike 29,00 / 48,00
-    // (60,4%) which is what a merchant would naturally try against TTC.
-    $screen->assertElement('text', fn (array $n): bool => str_contains((string) ($n['props']['text'] ?? ''), '29,00 €') && str_contains((string) ($n['props']['text'] ?? ''), '72,5%'));
+    // (60,4 %) which is what a merchant would naturally try against TTC.
+    $screen->assertElement('text', fn (array $n): bool => str_contains((string) ($n['props']['text'] ?? ''), '29,00 €') && str_contains((string) ($n['props']['text'] ?? ''), '72,5 %'));
 });
 
 it('refetches the order detail on pull-to-refresh', function () {
@@ -245,4 +245,34 @@ it('is fully accessible', function () {
 
     Native::test(OrderDetail::class, params: ['id' => 1], data: ['order' => ['id' => 1, 'reference' => 'ORD-001']])
         ->assertAccessible();
+});
+
+it('shows the acquisition channel and every margin cost the shop has', function () {
+    fakeOrderDetailEndpoint([
+        'id' => 1, 'reference' => 'ORD-001', 'items' => [], 'customer' => null,
+        'attribution_channel' => 'google_ads',
+        'total_paid_tax_excl' => 40.0, 'purchase_cost' => 8.0, 'shipping_cost' => 2.5,
+        'payment_fee' => 0.5, 'fixed_fee' => 0, 'margin' => 29.0, 'margin_rate' => 72.5,
+    ]);
+
+    $screen = Native::test(OrderDetail::class, ['id' => 1]);
+
+    $text = fn (string $ref): string => (string) (findNodeByRef($screen->tree(), $ref)['props']['text'] ?? '');
+
+    expect($text('order-detail-channel'))->toBe('Google Ads')
+        ->and($text('order-detail-margin'))->toBe('Marge nette')
+        ->and($text('order-detail-margin-value'))->toContain('+29,00')->toContain('(72,5 %)');
+
+    expect(findNodeByRef($screen->tree(), 'order-detail-shipping_cost'))->not->toBeNull()
+        ->and(findNodeByRef($screen->tree(), 'order-detail-payment_fee'))->not->toBeNull()
+        ->and(findNodeByRef($screen->tree(), 'order-detail-fixed_fee'))->toBeNull();
+});
+
+it('labels an untracked acquisition channel', function () {
+    fakeOrderDetailEndpoint(['id' => 1, 'reference' => 'ORD-001', 'items' => [], 'customer' => null, 'attribution_channel' => null, 'total_paid_tax_excl' => 0, 'purchase_cost' => 0, 'fixed_fee' => 0, 'margin' => -3, 'margin_rate' => null]);
+
+    $screen = Native::test(OrderDetail::class, ['id' => 1]);
+
+    expect((string) findNodeByRef($screen->tree(), 'order-detail-channel')['props']['text'])->toBe('Non suivi')
+        ->and((string) findNodeByRef($screen->tree(), 'order-detail-margin-value')['props']['text'])->not->toContain('+');
 });
