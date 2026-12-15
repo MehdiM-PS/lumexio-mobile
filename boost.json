@@ -8,14 +8,18 @@
     "nightwatch": false,
     "packages": [
         "nativephp/mobile",
-        "nativephp/native-ui",
-        "nativephp/mobile-browser"
+        "nativephp/mobile-browser",
+        "nativephp/mobile-ui"
     ],
     "sail": false,
     "skills": [
+        "infer-conventions",
         "laravel-best-practices",
-        "pest-testing",
+        "testing-best-practices",
+        "nativephp-agent-loop",
         "nativephp-mobile",
-        "nativephp-webview-to-native"
+        "nativephp-v3-to-v4-upgrade",
+        "nativephp-webview-to-native",
+        "nativephp-mobile-ui"
     ]
 }
