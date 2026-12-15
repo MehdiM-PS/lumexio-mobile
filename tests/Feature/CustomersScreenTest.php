@@ -70,7 +70,7 @@ it('lists VIPs quiet for longer than the selected threshold', function () {
     $screen = Native::test(Customers::class); // 30 days by default
     expect(array_column($screen->instance()->quietVips(), 'name'))->toBe(['Sarah Benali']);
 
-    $screen->press('customers-vip-days-3'); // 90 days
+    $screen->changeTab('customers-vip-days', 3); // 90 days
     expect(findNodeByRef($screen->tree(), 'customers-vip-all-active'))->not->toBeNull();
 });
 

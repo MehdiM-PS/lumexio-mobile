@@ -5,14 +5,13 @@ namespace App\NativeComponents\Screens;
 use App\Icons\AndroidOutlined;
 use App\Icons\Ios;
 use App\Models\LocalState;
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\NativeComponents\Concerns\LoadsFromCache;
-use App\Services\LumexioApi;
 use App\Services\PushNotificationService;
 use App\Support\Money;
 use Carbon\Carbon;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Attributes\On;
@@ -23,6 +22,7 @@ use Native\Mobile\Facades\PushNotifications;
 #[Lazy]
 class Dashboard extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
     use HasHeaderChrome;
     use LoadsFromCache;
@@ -39,7 +39,7 @@ class Dashboard extends NativeComponent
     /** Null when the member's role can't read the revenue page: the revenue blocks hide. */
     public ?array $metrics = null;
 
-    public bool $loading = true;
+    public bool $loading = false;
 
     public ?string $syncStatus = null;
 
@@ -123,22 +123,23 @@ class Dashboard extends NativeComponent
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
     protected function load(): void
     {
-        $this->loading = true;
         $this->resetApiError();
 
-        $summary = $this->callApi(fn () => app(LumexioApi::class)->get('/dashboard/summary', ['day' => $this->dayScopeValue()]));
+        $this->fetchApi(['summary' => ['/dashboard/summary', ['day' => $this->dayScopeValue()]]], function (array $r): void {
+            if ($r['summary'] !== null) {
+                $this->applySummary($r['summary']);
+            }
+        });
+    }
 
-        $this->loading = false;
-
-        if ($summary === null) {
-            return;
-        }
-
+    /** @param  array<string, mixed>  $summary  GET /dashboard/summary */
+    private function applySummary(array $summary): void
+    {
         $this->currentUser = $summary['user'] ?? $this->currentUser;
         $this->metrics = $summary['metrics'] ?? null;
         $this->widgets = $summary['widgets'] ?? null;
@@ -187,14 +188,18 @@ class Dashboard extends NativeComponent
     }
 
     /** "Lundi 19 octobre · Sync il y a 4 min". */
+    /**
+     * The nav bar's subtitle under the large title: the active shop (the
+     * shop button in the toolbar switches it) and how fresh its data is.
+     */
     public function subtitle(): string
     {
-        $date = Str::ucfirst(now()->locale('fr')->isoFormat('dddd D MMMM'));
+        $shopName = LocalState::current()->active_shop_name ?? 'Aucune boutique';
         $syncedAt = $this->status['last_sync_at'] ?? null;
 
         return $syncedAt
-            ? $date.' · Sync '.Carbon::parse($syncedAt)->locale('fr')->diffForHumans(['short' => true])
-            : $date;
+            ? $shopName.' · Sync '.Carbon::parse($syncedAt)->locale('fr')->diffForHumans(['short' => true])
+            : $shopName;
     }
 
     /** "lun. 19 oct." for the selected day. */

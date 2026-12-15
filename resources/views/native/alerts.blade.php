@@ -40,44 +40,42 @@
 @endphp
 {{-- Pushed from the header bell into a fresh native_root_stack, hence the
 explicit `back` (see supplier-form.blade.php). --}}
-<top-bar title="Alertes" subtitle="{{ $stats['total'] }} ouvertes" back />
+<top-bar title="Alertes" subtitle="{{ $stats['total'] }} ouvertes" display-mode="large" back />
 
 <refreshable fill @refresh="refresh">
-    <column class="w-full px-5 pt-3 pb-10 gap-4">
-        <column class="w-full">
-            <text font="display" class="text-[28] leading-[1.15] tracking-tight text-theme-on-background">Alertes</text>
-            <text class="mt-[6] text-[13] leading-[19px] text-theme-ink-muted">Ce qui demande votre attention, du plus urgent au simple signal.</text>
-        </column>
+    <column class="w-full px-4 pt-2 pb-10 gap-3">
+        <text class="px-1 text-[15] leading-[20px] text-theme-on-surface-variant">Ce qui demande votre attention, du plus urgent au simple signal.</text>
 
         @if ($lastApiError)
-            <row ref="alerts-error" class="w-full items-center gap-2 rounded-xl bg-theme-danger-soft px-4 py-[10]">
-                <text class="flex-1 text-[13] text-theme-danger-fg">{{ $lastApiError }}</text>
+            <row ref="alerts-error" class="w-full items-center gap-[10] rounded-[16] bg-theme-danger-soft px-4 py-3">
+                <native:icon :ios="Ios::WifiExclamationmark" :android="AndroidOutlined::WifiOff" :size="17" class="text-theme-danger-fg" />
+                <text class="flex-1 text-[15] text-theme-danger-fg">{{ $lastApiError }}</text>
             </row>
         @endif
 
         <row class="w-full gap-2">
             @foreach ($this->statTiles() as $tile)
                 @php $tone = $tileTones[$loop->index]; @endphp
-                <pressable ref="alerts-stat-{{ $tile['key'] }}" class="flex-1 p-[10] rounded-3xl {{ $tone['bg'] }} {{ $tile['active'] ? 'border-theme-on-background' : 'border-theme-card-line' }} border-[1.5]" @press="pickTile('{{ $tile['key'] }}')" a11y-label="{{ $tile['label'] }} : {{ $tile['count'] }}">
-                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="text-2xl {{ $tone['figure'] }}">{{ $tile['count'] }}</text>
-                    <text font="medium" class="mt-[2] text-[11] {{ $tone['label'] }}" :max-lines="1">{{ $tile['label'] }}</text>
+                <pressable ref="alerts-stat-{{ $tile['key'] }}" class="flex-1 px-3 py-[10] rounded-[18] {{ $tone['bg'] }} {{ $tile['active'] ? 'border-theme-on-background border-[2]' : '' }}" @press="pickTile('{{ $tile['key'] }}')" a11y-label="{{ $tile['label'] }} : {{ $tile['count'] }}{{ $tile['active'] ? ', sélectionné' : '' }}">
+                    <text content-transition="numeric" animate-duration="450" animate-easing="ease-out" font="display" class="text-[24] tracking-tight {{ $tone['figure'] }}">{{ $tile['count'] }}</text>
+                    <text font="semibold" class="mt-[2] text-[12] {{ $tone['label'] }}" :max-lines="1">{{ $tile['label'] }}</text>
                 </pressable>
             @endforeach
         </row>
 
         @if ($totalImpact !== null)
-            <row ref="alerts-total-impact" class="w-full items-center gap-2 rounded-2xl bg-theme-info-soft px-4 py-[10]">
-                <native:icon :ios="Ios::EurosignCircle" :android="AndroidOutlined::EuroSymbol" :size="16" class="text-theme-info-fg" />
-                <text font="semibold" class="flex-1 text-[13] text-theme-info-fg">{{ Money::format($totalImpact, 0) }} d’impact estimé</text>
+            <row ref="alerts-total-impact" class="w-full items-center gap-[10] rounded-[16] bg-theme-info-soft px-4 py-3">
+                <native:icon :ios="Ios::EurosignCircleFill" :android="AndroidOutlined::EuroSymbol" :size="17" class="text-theme-info-fg" />
+                <text font="semibold" class="flex-1 text-[15] text-theme-info-fg">{{ Money::format($totalImpact, 0) }} d’impact estimé</text>
             </row>
         @endif
 
         @forelse ($this->visibleLevels() as $level => $groups)
             @php $tone = Alerts::LEVELS[$level]; @endphp
-            <column ref="alerts-level-section-{{ $level }}" class="w-full gap-[10]">
-                <row class="w-full items-center gap-[6]">
-                    <column class="h-[8] w-[8] rounded-full bg-theme-{{ $tone['dot'] }}" />
-                    <text font="semibold" class="text-xs uppercase tracking-wide text-theme-ink-muted">{{ $tone['label'] }}</text>
+            <column ref="alerts-level-section-{{ $level }}" class="w-full gap-3">
+                <row class="w-full items-center gap-2 px-1 pt-3">
+                    <column class="h-[10] w-[10] rounded-full bg-theme-{{ $tone['dot'] }}" />
+                    <text font="display" class="flex-1 text-[22] leading-[28px] tracking-tight text-theme-on-background">{{ $tone['label'] }}</text>
                 </row>
 
                 @foreach ($groups as $group)
@@ -86,53 +84,62 @@ explicit `back` (see supplier-form.blade.php). --}}
                         $groupRef = 'alert-group-'.$group['type'].'-'.($group['shop']['public_id'] ?? 'account');
                         $hidden = max(0, ($group['count'] ?? 0) - count($group['items'] ?? []));
                     @endphp
-                    <column ref="{{ $groupRef }}" class="w-full rounded-3xl bg-theme-surface border border-theme-card-line p-[14] {{ $group['muted'] ? 'opacity-60' : '' }}">
-                        <row class="w-full items-center gap-3">
-                            <column class="h-[36] w-[36] items-center justify-center rounded-full bg-theme-{{ $tone['soft'] }}">
-                                <native:icon :ios="$ios" :android="$android" :size="18" class="text-theme-{{ $tone['fg'] }}" />
+                    <column ref="{{ $groupRef }}" class="w-full rounded-[22] bg-theme-surface {{ $group['muted'] ? 'opacity-60' : '' }}">
+                        <row class="w-full items-center gap-3 px-4 py-3">
+                            <column class="h-[34] w-[34] items-center justify-center rounded-[10] bg-theme-{{ $tone['soft'] }}">
+                                <native:icon :ios="$ios" :android="$android" :size="17" class="text-theme-{{ $tone['fg'] }}" />
                             </column>
                             <column class="flex-1">
-                                <text font="semibold" class="text-sm text-theme-on-surface">{{ $group['label'] }} · {{ $group['count'] }}</text>
+                                <text font="semibold" class="text-[16] text-theme-on-surface">{{ $group['label'] }} · {{ $group['count'] }}</text>
                                 @if ($group['muted'])
-                                    <text ref="{{ $groupRef }}-muted" class="text-xs text-theme-on-surface-variant">Notifications coupées</text>
+                                    <text ref="{{ $groupRef }}-muted" class="text-[13] text-theme-on-surface-variant">Notifications coupées</text>
                                 @elseif (filled($group['impact_formatted'] ?? null))
-                                    <text class="text-xs text-theme-on-surface-variant">{{ $group['impact_formatted'] }} d’impact</text>
+                                    <text class="text-[13] text-theme-on-surface-variant">{{ $group['impact_formatted'] }} d’impact</text>
                                 @endif
                             </column>
                         </row>
 
                         @unless ($group['muted'])
-                            <column class="w-full mt-[10] gap-2">
+                            <column class="w-full">
                                 @foreach ($group['items'] as $item)
                                     @php $screen = $this->screenFor($item); @endphp
-                                    <column class="w-full gap-[6] rounded-2xl bg-theme-surface-variant p-[10]">
+                                    <column class="h-[1] ml-[62] bg-theme-outline" />
+                                    <column class="w-full gap-2 py-[10] pl-[62] pr-4">
                                         <pressable ref="alert-{{ $item['id'] }}-open" class="w-full" @press="openItem({{ $item['id'] }})" a11y-label="{{ $item['title'] }}">
                                             <row class="w-full items-center gap-2">
                                                 <column class="flex-1">
-                                                    <text ref="alert-{{ $item['id'] }}-label" font="medium" class="text-[13] text-theme-on-surface">{{ $item['label'] }}{{ filled($item['impact_formatted'] ?? null) ? ' · '.$item['impact_formatted'] : '' }}</text>
+                                                    <text ref="alert-{{ $item['id'] }}-label" class="text-[15] text-theme-on-surface">{{ $item['label'] }}{{ filled($item['impact_formatted'] ?? null) ? ' · '.$item['impact_formatted'] : '' }}</text>
                                                     @if ($item['title'] !== $item['label'])
-                                                        <text class="text-xs text-theme-ink-muted">{{ $item['title'] }}</text>
+                                                        <text class="text-[13] text-theme-on-surface-variant">{{ $item['title'] }}</text>
                                                     @endif
                                                 </column>
                                                 @if ($screen !== null)
-                                                    <native:icon :ios="Ios::ChevronRight" :android="AndroidOutlined::ChevronRight" :size="14" class="text-theme-on-surface-variant" />
+                                                    <native:icon :ios="Ios::ChevronRight" :android="AndroidOutlined::ChevronRight" :size="13" class="text-theme-line-strong" />
                                                 @endif
                                             </row>
                                         </pressable>
                                         @if ($item['dismissible'])
                                             <row class="w-full gap-2">
-                                                <pressable ref="alert-{{ $item['id'] }}-snooze" class="h-[32] px-3 items-center justify-center rounded-full border border-theme-outline bg-theme-surface" @press="snooze({{ $item['id'] }})" a11y-label="Reporter 7 jours : {{ $item['label'] }}">
-                                                    <text font="semibold" class="text-xs text-theme-on-surface">Reporter 7 j</text>
+                                                <pressable ref="alert-{{ $item['id'] }}-snooze" class="h-[30] px-3 items-center justify-center rounded-full bg-theme-surface-variant" @press="snooze({{ $item['id'] }})" a11y-label="Reporter 7 jours : {{ $item['label'] }}">
+                                                    @if ($actingOnAlert && $actingAlertId === $item['id'])
+                                                        <activity-indicator size="small" />
+                                                    @else
+                                                        <row class="items-center gap-[5]">
+                                                            <native:icon :ios="Ios::Moon" :android="AndroidOutlined::Snooze" :size="12" class="text-theme-on-surface" />
+                                                            <text font="semibold" class="text-[13] text-theme-on-surface">Reporter 7 j</text>
+                                                        </row>
+                                                    @endif
                                                 </pressable>
-                                                <pressable ref="alert-{{ $item['id'] }}-dismiss" class="h-[32] px-3 items-center justify-center rounded-full border border-theme-outline bg-theme-surface" @press="dismiss({{ $item['id'] }})" a11y-label="Ignorer : {{ $item['label'] }}">
-                                                    <text font="semibold" class="text-xs text-theme-danger-fg">Ignorer</text>
+                                                <pressable ref="alert-{{ $item['id'] }}-dismiss" class="h-[30] px-3 items-center justify-center rounded-full bg-theme-surface-variant" @press="dismiss({{ $item['id'] }})" a11y-label="Ignorer : {{ $item['label'] }}">
+                                                    <text font="semibold" class="text-[13] text-theme-danger-fg">Ignorer</text>
                                                 </pressable>
                                             </row>
                                         @endif
                                     </column>
                                 @endforeach
                                 @if ($hidden > 0)
-                                    <text ref="{{ $groupRef }}-more" class="text-xs text-theme-on-surface-variant">+ {{ $hidden }} autres</text>
+                                    <column class="h-[1] ml-[62] bg-theme-outline" />
+                                    <text ref="{{ $groupRef }}-more" class="py-[10] pl-[62] pr-4 text-[13] text-theme-on-surface-variant">+ {{ $hidden }} autres</text>
                                 @endif
                             </column>
                         @endunless
@@ -145,7 +152,7 @@ explicit `back` (see supplier-form.blade.php). --}}
                     <column class="h-[64] w-[64] items-center justify-center rounded-full bg-[#D4F25C]">
                         <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="28" class="text-[#17170F]" />
                     </column>
-                    <text font="semibold" class="mt-4 text-center text-base text-theme-on-surface">{{ $levelFilter === null ? 'Rien à traiter, tout tourne' : 'Aucune alerte à ce niveau' }}</text>
+                    <text font="display" class="mt-4 text-center text-[20] tracking-tight text-theme-on-surface">{{ $levelFilter === null ? 'Rien à traiter, tout tourne' : 'Aucune alerte à ce niveau' }}</text>
                 </column>
             @endif
         @endforelse

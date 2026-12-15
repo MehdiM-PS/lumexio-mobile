@@ -55,6 +55,13 @@ it('shows the current goals with their status, value and hints', function () {
         ->assertSee('Projection fin de période : 61 400 € (102 %)');
 });
 
+it('creates a goal from the + in the nav bar', function () {
+    fakeGoalsEndpoints([sampleGoal()]);
+
+    $screen = Native::test(Goals::class)->assertNavAction('add');
+    expect(navBarActionNode($screen->tree(), 'add')['on_press'] ?? null)->toBe(callbackIdFor('newGoal'));
+});
+
 it('animates the progress bars and rolls the goal value', function () {
     fakeGoalsEndpoints([sampleGoal()]);
 
@@ -68,7 +75,7 @@ it('sorts upcoming goals into their own view', function () {
 
     $screen = Native::test(Goals::class);
     $screen->assertSee('À venir 1');
-    $screen->press('goals-view-1');
+    $screen->changeTab('goals-view', 1);
 
     $screen->assertSee('Black Friday')->assertSee('Commence le 24/11');
 });
@@ -77,7 +84,7 @@ it('suggests goals for untracked metrics and creates one in a tap', function () 
     fakeGoalsEndpoints([sampleGoal()]);
 
     $screen = Native::test(Goals::class);
-    $screen->assertSee('Objectifs suggérés pour votre boutique')->assertSee('Commandes mensuel ≥ 720');
+    $screen->assertSee('Objectifs suggérés')->assertSee('Commandes mensuel ≥ 720');
 
     $screen->press('goals-suggestion-orders');
 
@@ -92,7 +99,8 @@ it('opens the history sheet and archives the goal', function () {
 
     $screen = Native::test(Goals::class);
     $screen->press('goal-1');
-    $screen->assertSee('Historique — CA mensuel')->assertSee('Atteint')->assertSee('Manqué');
+    expect(findNodeByRef($screen->tree(), 'goal-history-sheet')['props']['title'] ?? null)->toBe('CA mensuel');
+    $screen->assertSee('Atteint')->assertSee('Manqué');
 
     $screen->press('goal-archive');
 
@@ -122,7 +130,7 @@ it('sends dates instead of a period for a one-off goal', function () {
     fakeGoalsEndpoints([]);
 
     $screen = Native::test(GoalForm::class);
-    $screen->press('goal-form-kind-1');
+    $screen->changeTab('goal-form-kind', 1);
     $screen->set('target', '180');
     $screen->press('goal-form-submit');
 
@@ -130,6 +138,20 @@ it('sends dates instead of a period for a one-off goal', function () {
         && $request['kind'] === 'one_off'
         && filled($request['starts_on'])
         && ! isset($request['period']));
+});
+
+it('takes the period and visibility from the goal form segmented controls, sent as indexes', function () {
+    fakeGoalsEndpoints([]);
+
+    $screen = Native::test(GoalForm::class);
+    $screen->fireEvent('goal-form-period', 13, ['index' => 1]);
+    $screen->fireEvent('goal-form-visibility', 13, ['index' => 1]);
+    $screen->set('target', '150000');
+    $screen->press('goal-form-submit');
+
+    Http::assertSent(fn ($request) => $request->method() === 'POST'
+        && $request['period'] === 'quarter'
+        && $request['visibility'] === 'personal');
 });
 
 it('loads an existing goal for editing and patches it', function () {

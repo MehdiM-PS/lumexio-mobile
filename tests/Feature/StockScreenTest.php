@@ -6,6 +6,7 @@ use App\NativeComponents\Screens\SupplierOrderForm;
 use App\NativeComponents\Screens\SupplierOrders;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
+use Native\Mobile\AsyncTask;
 use Native\Mobile\Testing\Native;
 
 afterEach(function () {
@@ -200,21 +201,16 @@ it('switches to a sibling Stock section from its chip', function () {
         ->assertReplacedWith('/stock/supplier-orders');
 });
 
-it('paints expired cached data without waiting, then revalidates on the next poll', function () {
+it('paints expired cached data without waiting, then revalidates it once on the background lane', function () {
     fakeStockScreenEndpoints([stockPrediction(['id' => 1, 'name' => 'Bougie Figuier'])]);
     Native::test(Stock::class);
     $this->travel(5)->minutes();
-    $sentBefore = count(Http::recorded());
+    $lane = AsyncTask::fake();
 
     $screen = Native::test(Stock::class);
 
-    expect($screen->instance()->items[0]['name'] ?? null)->toBe('Bougie Figuier')
-        ->and(count(Http::recorded()))->toBe($sentBefore);
-
-    $screen->call('revalidateStaleData');
-    $sentAfterRevalidation = count(Http::recorded());
-    $screen->call('revalidateStaleData');
-
-    expect($sentAfterRevalidation)->toBeGreaterThan($sentBefore)
-        ->and(count(Http::recorded()))->toBe($sentAfterRevalidation);
+    $stockLoads = collect($lane->dispatched)->filter(fn (array $task): bool => array_key_exists('overview', $task['work']['args'][1] ?? []));
+    expect($stockLoads)->toHaveCount(1)
+        ->and($stockLoads->first()['work']['args'][2])->toBeTrue()
+        ->and($screen->instance()->items[0]['name'] ?? null)->toBe('Bougie Figuier');
 });

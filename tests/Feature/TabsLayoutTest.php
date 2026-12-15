@@ -59,7 +59,7 @@ it('declares the mockup\'s 5 tabs in order with the correct routes and labels', 
     }
 });
 
-it('resolves platform icons for every tab', function () {
+it('uses the web sidebar icons for every tab on both platforms', function () {
     fakeTabsLayoutEndpoints();
     $screen = Native::test(Dashboard::class);
     $registry = new CallbackRegistry;
@@ -69,39 +69,63 @@ it('resolves platform icons for every tab', function () {
         $icons = collect((new TabsLayout)->tabBar($screen->instance())->tabElements())
             ->map(fn ($item) => $item->getResolvedProps($registry)['icon'] ?? null)
             ->all();
-        expect($icons)->toBe(['gauge.with.dots.needle.33percent', 'chart.bar.xaxis', 'square.3.layers.3d', 'chart.line.uptrend.xyaxis', 'sparkles']);
+        expect($icons)->toBe(['custom:tab-home', 'custom:tab-sales', 'custom:tab-stock', 'custom:tab-forecasts', 'custom:tab-actions']);
 
         Platform::set('android');
         $icons = collect((new TabsLayout)->tabBar($screen->instance())->tabElements())
             ->map(fn ($item) => $item->getResolvedProps($registry)['icon'] ?? null)
             ->all();
-        expect($icons)->toBe(['home', 'bar_chart', 'inventory_2', 'show_chart', 'task_alt']);
+        expect($icons)->toBe(['custom:tab-home', 'custom:tab-sales', 'custom:tab-stock', 'custom:tab-forecasts', 'custom:tab-actions']);
     } finally {
         Platform::set(null);
     }
 });
 
-it('draws no native nav bar: the header row lives in the screen content', function () {
+it('falls back to system icons under Jump, which cannot carry the app\'s own icons', function () {
+    fakeTabsLayoutEndpoints();
+    $screen = Native::test(Dashboard::class);
+    $registry = new CallbackRegistry;
+
+    try {
+        putenv('JUMP_BRIDGE_PORT=3002');
+        Platform::set('ios');
+        $icons = collect((new TabsLayout)->tabBar($screen->instance())->tabElements())
+            ->map(fn ($item) => $item->getResolvedProps($registry)['icon'] ?? null)
+            ->all();
+
+        expect($icons)->toBe(['gauge.with.dots.needle.33percent', 'chart.bar.xaxis', 'square.3.layers.3d', 'chart.line.uptrend.xyaxis', 'sparkles']);
+    } finally {
+        putenv('JUMP_BRIDGE_PORT');
+        Platform::set(null);
+    }
+});
+
+it('gives Accueil the system nav bar: large title, shop subtitle and toolbar buttons', function () {
     fakeTabsLayoutEndpoints();
     LocalState::current()->update(['active_shop_name' => 'Boutique Principale']);
     $screen = Native::test(Dashboard::class, layout: TabsLayout::class);
 
-    expect((new TabsLayout)->navBar($screen->instance()))->toBeNull();
-    $screen->assertSee('Boutique Principale');
+    $screen->assertNavTitle('Accueil')
+        ->assertNavAction('shop')
+        ->assertNavAction('alerts')
+        ->assertNavAction('account');
 
     $tree = $screen->tree();
-    expect(findNodeByRef($tree, 'header-shop-pill')['on_press'] ?? null)->toBe(callbackIdFor('openShopSwitcher'));
-    expect(findNodeByRef($tree, 'header-account')['on_press'] ?? null)->toBe(callbackIdFor('openAccountSheet'));
-    expect(findNodeByRef($tree, 'header-alerts')['on_press'] ?? null)->toBe(callbackIdFor('goAlerts'));
+    expect($tree['props']['nav_display_mode'] ?? null)->toBe('large')
+        ->and($tree['props']['nav_subtitle'] ?? null)->toStartWith('Boutique Principale');
+    expect(navBarActionNode($tree, 'shop')['on_press'] ?? null)->toBe(callbackIdFor('openShopSwitcher'));
+    expect(navBarActionNode($tree, 'account')['on_press'] ?? null)->toBe(callbackIdFor('openAccountSheet'));
+    expect(navBarActionNode($tree, 'alerts')['on_press'] ?? null)->toBe(callbackIdFor('goAlerts'));
 });
 
-it('shows the unread alert count on the header bell', function () {
+it('swaps the alerts button to the badged bell while alerts are unread', function () {
     Http::fake(['*/dashboard/summary*' => Http::response(['alert_stats' => ['incident' => 1, 'action' => 2, 'signal' => 0, 'total' => 3]], 200)]);
     fakeTabsLayoutEndpoints();
 
-    $screen = Native::test(Dashboard::class, layout: TabsLayout::class);
+    $alerts = navBarActionNode(Native::test(Dashboard::class, layout: TabsLayout::class, platform: 'ios')->tree(), 'alerts');
 
-    expect(findNodeByRef($screen->tree(), 'header-alerts-badge'))->not->toBeNull();
+    expect($alerts['props']['icon'] ?? null)->toBe('bell.badge')
+        ->and($alerts['props']['label'] ?? null)->toBe('Alertes, 3 non lues');
 });
 
 it('shows the open recommendation count as a badge on the Actions tab', function () {

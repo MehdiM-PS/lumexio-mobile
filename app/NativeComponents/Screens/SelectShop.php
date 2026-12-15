@@ -4,8 +4,6 @@ namespace App\NativeComponents\Screens;
 
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\AuthService;
-use App\Services\LumexioApi;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 
@@ -17,16 +15,12 @@ class SelectShop extends NativeComponent
 
     public ?string $firstName = null;
 
+    /** The shops are being fetched in the background. */
+    public bool $loading = false;
+
     public function mount(): void
     {
         $this->fetchShops();
-
-        // Only greet when the picker actually shows — fetchShops() may have
-        // already moved on to the dashboard.
-        if (count($this->shops) !== 1 && ! collect($this->shops)->contains('id', LocalState::current()->shop_id)) {
-            $name = $this->callApi(fn () => app(AuthService::class)->me())['name'] ?? null;
-            $this->firstName = $name ? strtok(trim($name), ' ') : null;
-        }
     }
 
     /** Explicit user action after a failed/empty fetch; always bypasses the short-lived GET cache. */
@@ -40,28 +34,38 @@ class SelectShop extends NativeComponent
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->fetchShops();
+        $this->fetchInline(fn () => $this->fetchShops());
     }
 
     private function fetchShops(): void
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/shops'));
+        $this->fetchApi(['shops' => ['/shops']], function (array $r): void {
+            $this->shops = $r['shops']['shops'] ?? [];
 
-        $this->shops = $data['shops'] ?? [];
+            $currentShopId = LocalState::current()->shop_id;
 
-        $currentShopId = LocalState::current()->shop_id;
+            if (filled($currentShopId) && collect($this->shops)->contains('id', $currentShopId)) {
+                $this->select($currentShopId);
 
-        if (filled($currentShopId) && collect($this->shops)->contains('id', $currentShopId)) {
-            $this->select($currentShopId);
+                return;
+            }
 
-            return;
-        }
+            if (count($this->shops) === 1) {
+                $this->select($this->shops[0]['id']);
 
-        if (count($this->shops) === 1) {
-            $this->select($this->shops[0]['id']);
-        }
+                return;
+            }
+
+            // Only greet when the picker actually shows.
+            if ($this->firstName === null) {
+                $this->fetchApi(['me' => ['/auth/me']], function (array $r): void {
+                    $name = $r['me']['user']['name'] ?? null;
+                    $this->firstName = $name ? strtok(trim($name), ' ') : null;
+                }, 'loadingName');
+            }
+        });
     }
 
     public function select(string $shopId): void

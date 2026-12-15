@@ -9,17 +9,19 @@
         'suppliers' => ['label' => 'Fournisseurs', 'url' => '/stock/suppliers'],
     ];
 @endphp
-<scroll-view ref="stock-sections" axis="horizontal" :shows-indicators="false" class="w-full -mt-1">
+{{-- The same iOS filter capsules as Ventes (partials/sales-sections): ink for the
+section on screen, cream for the others. --}}
+<scroll-view ref="stock-sections" axis="horizontal" :shows-indicators="false" class="w-full">
     <row class="gap-2">
         @foreach ($stockSections as $key => $section)
             @php $isActive = $key === $active; @endphp
             <pressable
                 ref="stock-section-{{ $key }}"
-                class="h-[36] px-[14] items-center justify-center rounded-full border {{ $isActive ? 'bg-theme-on-surface border-theme-on-surface' : 'bg-theme-surface border-theme-outline' }}"
+                class="h-[34] px-[14] items-center justify-center rounded-full {{ $isActive ? 'bg-theme-on-surface' : 'bg-theme-surface' }}"
                 @navigate.replace.fade="$section['url']"
-                a11y-label="{{ $section['label'] }}"
+                a11y-label="{{ $section['label'] }}{{ $isActive ? ', sélectionné' : '' }}"
             >
-                <text font="semibold" class="text-[13] {{ $isActive ? 'text-theme-background' : 'text-theme-ink-muted' }}">{{ $section['label'] }}</text>
+                <text font="{{ $isActive ? 'semibold' : 'medium' }}" class="text-[14] {{ $isActive ? 'text-theme-surface' : 'text-theme-on-surface' }}">{{ $section['label'] }}</text>
             </pressable>
         @endforeach
     </row>

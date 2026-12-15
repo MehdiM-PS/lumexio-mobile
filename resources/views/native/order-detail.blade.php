@@ -26,103 +26,115 @@
 --}}
 <top-bar title="{{ $order['reference'] ?? 'Commande' }}" back />
 
+@php
+    $money = fn ($amount) => \App\Support\Money::format($amount, 2);
+    $group = 'w-full rounded-[22] bg-theme-surface';
+    $caption = 'px-4 pt-2 text-[13] text-theme-on-surface-variant';
+    $row = 'w-full items-center justify-between gap-3 px-4 py-[11]';
+    $separator = 'h-[1] ml-4 bg-theme-outline';
+    $customerName = ! empty($order['customer']) ? trim($order['customer']['firstname'].' '.$order['customer']['lastname']) : null;
+@endphp
 <refreshable fill @refresh="loadDetail">
-<column fill class="bg-theme-background gap-3 p-4">
+<column class="w-full px-4 pt-2 pb-8 gap-3">
     @if ($lastApiError)
-        <row ref="order-detail-error" class="w-full items-center gap-2 rounded-2xl bg-theme-danger-soft px-4 py-[10]">
-            <text class="flex-1 text-sm text-theme-danger-fg">{{ $lastApiError }}</text>
+        <row ref="order-detail-error" class="w-full items-center gap-[10] rounded-[16] bg-theme-danger-soft px-4 py-3">
+            <text class="flex-1 text-[15] text-theme-danger-fg">{{ $lastApiError }}</text>
         </row>
     @endif
 
-    <row class="w-full justify-between">
-        <text class="text-xl font-bold text-theme-on-background" font="serif">
-            {{ $order['reference'] ?? '' }}
-        </text>
-        @if (! empty($order['status_label']))
-            <row ref="order-detail-status-badge" class="items-center rounded-full px-[8] py-[2] bg-[{{ $order['status_color'] }}]">
-                <text ref="order-detail-status" class="text-xs font-medium text-[{{ $order['status_text_color'] }}]">{{ $order['status_label'] }}</text>
+    {{-- Summary header, as a Wallet transaction: the amount big, status and date under it. --}}
+    <column class="w-full items-center gap-[6] pt-2 pb-1">
+        <text font="display" class="text-[40] leading-none tracking-tight text-theme-on-background">{{ $money($order['total_paid'] ?? 0) }}</text>
+        <row class="items-center gap-2">
+            @if (! empty($order['status_label']))
+                <row ref="order-detail-status-badge" class="items-center rounded-full px-[9] py-[3] bg-[{{ $order['status_color'] }}]">
+                    <text ref="order-detail-status" font="semibold" class="text-[13] text-[{{ $order['status_text_color'] }}]">{{ $order['status_label'] }}</text>
+                </row>
+            @endif
+            @if (! empty($order['order_date']))
+                <text class="text-[15] text-theme-on-surface-variant">{{ \Carbon\Carbon::parse($order['order_date'])->format('d/m/Y H:i') }}</text>
+            @endif
+        </row>
+    </column>
+
+    <column class="{{ $group }}">
+        <row class="{{ $row }}">
+            <text class="text-[16] text-theme-on-surface">Référence</text>
+            <text class="font-mono text-[16] text-theme-on-surface-variant">{{ $order['reference'] ?? '' }}</text>
+        </row>
+        @if ($customerName !== null)
+            <column class="{{ $separator }}" />
+            <row class="{{ $row }}">
+                <text class="text-[16] text-theme-on-surface">Client</text>
+                <column class="flex-1 items-end gap-0">
+                    <text class="text-[16] text-theme-on-surface-variant" :max-lines="1">{{ $customerName }}</text>
+                    <text class="text-[13] text-theme-on-surface-variant" :max-lines="1">{{ $order['customer']['email'] }}</text>
+                </column>
             </row>
         @endif
-    </row>
-
-    @if (! empty($order['order_date']))
-        <text class="text-sm text-theme-on-surface-variant">
-            {{ \Carbon\Carbon::parse($order['order_date'])->format('d/m/Y H:i') }}
-        </text>
-    @endif
-
-    @if (array_key_exists('attribution_channel', $order))
-        <row class="w-full justify-between">
-            <text class="text-sm text-theme-on-surface-variant">Canal d'acquisition</text>
-            <text ref="order-detail-channel" class="text-sm font-medium text-theme-on-surface">{{ \App\Support\AttributionChannel::label($order['attribution_channel']) }}</text>
-        </row>
-    @endif
-
-    @if (! empty($order['customer']))
-        <text class="text-base font-semibold text-theme-on-background">Client</text>
-        <text class="text-sm text-theme-on-surface">
-            {{ trim($order['customer']['firstname'].' '.$order['customer']['lastname']) }}
-        </text>
-        <text class="text-sm text-theme-on-surface-variant">{{ $order['customer']['email'] }}</text>
-    @endif
+        @if (array_key_exists('attribution_channel', $order))
+            <column class="{{ $separator }}" />
+            <row class="{{ $row }}">
+                <text class="text-[16] text-theme-on-surface">Canal d'acquisition</text>
+                <text ref="order-detail-channel" class="text-[16] text-theme-on-surface-variant">{{ \App\Support\AttributionChannel::label($order['attribution_channel']) }}</text>
+            </row>
+        @endif
+    </column>
 
     @if (! empty($order['items']))
-        <text class="text-base font-semibold text-theme-on-background">Articles</text>
-        <column class="w-full gap-2">
+        <text class="{{ $caption }}">Articles</text>
+        <column class="{{ $group }}">
             @foreach ($order['items'] as $item)
-                <row class="w-full justify-between rounded-2xl bg-theme-surface px-4 py-[10]">
-                    <column class="gap-0">
-                        <text ref="order-detail-item-{{ $item['id'] }}-name" class="text-sm font-medium text-theme-on-surface">
-                            {{ $item['product_name'] }}
-                        </text>
-                        <text class="text-xs text-theme-on-surface-variant">
-                            {{ $item['quantity'] }} × {{ \App\Support\Money::format($item['unit_price'], 2) }}
-                        </text>
+                @unless ($loop->first)
+                    <column class="{{ $separator }}" />
+                @endunless
+                <row class="{{ $row }}">
+                    <column class="flex-1 gap-0">
+                        <text ref="order-detail-item-{{ $item['id'] }}-name" class="text-[16] text-theme-on-surface">{{ $item['product_name'] }}</text>
+                        <text class="text-[13] text-theme-on-surface-variant">{{ $item['quantity'] }} × {{ $money($item['unit_price']) }}</text>
                     </column>
-                    <text class="text-sm font-semibold text-theme-on-surface">
-                        {{ \App\Support\Money::format($item['total_price'], 2) }}
-                    </text>
+                    <text font="semibold" class="text-[16] text-theme-on-surface">{{ $money($item['total_price']) }}</text>
                 </row>
             @endforeach
         </column>
     @endif
 
-    <text class="text-base font-semibold text-theme-on-background">Total</text>
-    <row class="w-full justify-between">
-        <text class="text-sm text-theme-on-surface-variant">Total TTC</text>
-        <text ref="order-detail-total-ttc" class="text-sm font-semibold text-theme-on-surface">
-            {{ \App\Support\Money::format($order['total_paid'] ?? 0, 2) }}
-        </text>
-    </row>
+    <text class="{{ $caption }}">Total</text>
+    <column class="{{ $group }}">
+        <row class="{{ $row }}">
+            <text class="text-[16] text-theme-on-surface">Total TTC</text>
+            <text ref="order-detail-total-ttc" font="semibold" class="text-[16] text-theme-on-surface">{{ $money($order['total_paid'] ?? 0) }}</text>
+        </row>
+    </column>
 
     @if (array_key_exists('margin', $order))
-        <text ref="order-detail-margin" class="text-base font-semibold text-theme-on-background">Marge nette</text>
-        @foreach (['purchase_cost' => "Coût d'achat", 'shipping_cost' => 'Frais de livraison', 'payment_fee' => 'Frais de paiement', 'fixed_fee' => 'Frais fixes'] as $costKey => $costLabel)
-            @if ((float) ($order[$costKey] ?? 0) > 0)
-                <row ref="order-detail-{{ $costKey }}" class="w-full justify-between">
-                    <text class="text-sm text-theme-on-surface-variant">{{ $costLabel }}</text>
-                    <text class="text-sm text-theme-on-surface">−{{ \App\Support\Money::format($order[$costKey], 2) }}</text>
-                </row>
-            @endif
-        @endforeach
-        {{-- Total HT sits directly above the Marge row (rather than up in
-             the Total block, next to TTC) because it — not TTC — is the
-             actual denominator of margin_rate. Keeping the two figures
-             adjacent lets a merchant verify margin / total_ht ≈ margin_rate
-             at a glance, instead of naturally trying margin / TTC and
-             concluding the math is broken. --}}
-        <row class="w-full justify-between">
-            <text class="text-sm text-theme-on-surface-variant">Total HT</text>
-            <text ref="order-detail-total-ht" class="text-sm font-semibold text-theme-on-surface">
-                {{ \App\Support\Money::format($order['total_paid_tax_excl'] ?? 0, 2) }}
-            </text>
-        </row>
-        <row class="w-full justify-between">
-            <text class="text-sm text-theme-on-surface-variant">Marge</text>
-            <text ref="order-detail-margin-value" class="text-sm font-semibold {{ $order['margin'] >= 0 ? 'text-theme-success-fg' : 'text-theme-danger-fg' }}">
-                {{ ($order['margin'] >= 0 ? '+' : '').\App\Support\Money::format($order['margin'], 2) }}{{ $order['margin_rate'] !== null ? ' ('.number_format($order['margin_rate'], 1, ',', ' ').' %)' : '' }}
-            </text>
-        </row>
+        <text ref="order-detail-margin" class="{{ $caption }}">Marge nette</text>
+        <column class="{{ $group }}">
+            @foreach (['purchase_cost' => "Coût d'achat", 'shipping_cost' => 'Frais de livraison', 'payment_fee' => 'Frais de paiement', 'fixed_fee' => 'Frais fixes'] as $costKey => $costLabel)
+                @if ((float) ($order[$costKey] ?? 0) > 0)
+                    <row ref="order-detail-{{ $costKey }}" class="{{ $row }}">
+                        <text class="text-[16] text-theme-on-surface">{{ $costLabel }}</text>
+                        <text class="text-[16] text-theme-on-surface-variant">−{{ $money($order[$costKey]) }}</text>
+                    </row>
+                    <column class="{{ $separator }}" />
+                @endif
+            @endforeach
+            {{-- Total HT sits directly above the Marge row (rather than up in
+                 the Total group, next to TTC) because it — not TTC — is the
+                 actual denominator of margin_rate. Keeping the two figures
+                 adjacent lets a merchant verify margin / total_ht ≈ margin_rate
+                 at a glance, instead of naturally trying margin / TTC and
+                 concluding the math is broken. --}}
+            <row class="{{ $row }}">
+                <text class="text-[16] text-theme-on-surface">Total HT</text>
+                <text ref="order-detail-total-ht" class="text-[16] text-theme-on-surface-variant">{{ $money($order['total_paid_tax_excl'] ?? 0) }}</text>
+            </row>
+            <column class="{{ $separator }}" />
+            <row class="{{ $row }}">
+                <text font="semibold" class="text-[16] text-theme-on-surface">Marge</text>
+                <text ref="order-detail-margin-value" font="semibold" class="text-[16] {{ $order['margin'] >= 0 ? 'text-theme-success-fg' : 'text-theme-danger-fg' }}">{{ ($order['margin'] >= 0 ? '+' : '').$money($order['margin']) }}{{ $order['margin_rate'] !== null ? ' ('.number_format($order['margin_rate'], 1, ',', ' ').' %)' : '' }}</text>
+            </row>
+        </column>
     @endif
 </column>
 </refreshable>

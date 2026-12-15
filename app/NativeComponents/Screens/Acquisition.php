@@ -2,12 +2,14 @@
 
 namespace App\NativeComponents\Screens;
 
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -15,10 +17,13 @@ use Native\Mobile\Edge\NativeComponent;
  * channel list and a per-channel breakdown (campaigns or referring sites),
  * all from GET /acquisition.
  */
+#[Lazy]
 class Acquisition extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public const PERIODS = ['week' => '7 j', 'days30' => '30 j', 'month' => 'Ce mois', 'year' => 'Année'];
 
@@ -36,27 +41,36 @@ class Acquisition extends NativeComponent
 
     public array $breakdown = [];
 
+    /** The period's channels are being fetched in the background. */
+    public bool $loading = false;
+
+    /** The open channel's breakdown is being fetched. */
+    public bool $loadingBreakdown = false;
+
     public function mount(): void
     {
         $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $this->data = $this->callApi(fn () => app(LumexioApi::class)->get('/acquisition', $this->periodQuery())) ?? $this->data;
 
-        if ($this->openChannel !== null) {
-            $this->loadBreakdown();
-        }
+        $this->fetchApi(['acquisition' => ['/acquisition', $this->periodQuery()]], function (array $r): void {
+            $this->data = $r['acquisition'] ?? $this->data;
+
+            if ($this->openChannel !== null) {
+                $this->loadBreakdown();
+            }
+        });
     }
 
     private function periodQuery(): array
@@ -79,7 +93,9 @@ class Acquisition extends NativeComponent
             return;
         }
 
-        $this->breakdown = $this->callApi(fn () => app(LumexioApi::class)->get('/acquisition', $this->periodQuery() + ['channel' => $this->openChannel]))['breakdown'] ?? [];
+        $this->fetchApi(['breakdown' => ['/acquisition', $this->periodQuery() + ['channel' => $this->openChannel]]], function (array $r): void {
+            $this->breakdown = $r['breakdown']['breakdown'] ?? [];
+        }, 'loadingBreakdown');
     }
 
     public function setPeriod(int $index): void

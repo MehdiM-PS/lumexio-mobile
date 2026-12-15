@@ -2,13 +2,14 @@
 
 namespace App\NativeComponents\Screens;
 
-use App\Exceptions\Api\AccessDeniedApiException;
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -17,10 +18,13 @@ use Native\Mobile\Edge\NativeComponent;
  * GET /segments/stats, VIP customers from GET /segments/vip/customers,
  * churn from GET /churn (all plan-gated: 403 shows the locked state).
  */
+#[Lazy]
 class Customers extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     /**
      * Segment presentation and retention plan — the copy mirrors the web
@@ -85,54 +89,67 @@ class Customers extends NativeComponent
 
     public bool $locked = false;
 
+    /** The churn list of the picked risk is being fetched. */
+    public bool $loadingChurn = false;
+
     public function mount(): void
     {
         $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $api = app(LumexioApi::class);
 
-        $gated = function (callable $call) {
-            try {
-                return $call();
-            } catch (AccessDeniedApiException) {
+        $this->fetchApi([
+            'segments' => ['/segments/stats'],
+            'stats' => ['/customers/stats'],
+            'vip' => ['/segments/vip/customers', ['per_page' => 100]],
+            'churn' => $this->churnRequest(),
+        ], function (array $r): void {
+            if (isset($r['segments']['denied']) || isset($r['vip']['denied'])) {
                 $this->locked = true;
-
-                return null;
             }
-        };
 
-        $this->segmentStats = $this->callApi(fn () => $gated(fn () => $api->get('/segments/stats')));
-        $this->customerStats = $this->callApi(fn () => $api->get('/customers/stats'))['stats'] ?? [];
-        $this->vipCustomers = $this->callApi(fn () => $gated(fn () => $api->get('/segments/vip/customers', ['per_page' => 100])))['customers'] ?? [];
-        $this->loadChurn();
+            $this->segmentStats = isset($r['segments']['denied']) ? null : $r['segments'];
+            $this->customerStats = $r['stats']['stats'] ?? [];
+            $this->vipCustomers = $r['vip']['customers'] ?? [];
+            $this->churn = $r['churn'];
 
-        $first = collect($this->segmentStats['segments'] ?? [])->sortByDesc('customers_count')->first();
-        if ($first && ! collect($this->segmentStats['segments'])->contains('name', $this->selectedSegment)) {
-            $this->selectedSegment = $first['name'];
-        }
+            $first = collect($this->segmentStats['segments'] ?? [])->sortByDesc('customers_count')->first();
+            if ($first && ! collect($this->segmentStats['segments'])->contains('name', $this->selectedSegment)) {
+                $this->selectedSegment = $first['name'];
+            }
+        }, whenDenied: [
+            // Segments, VIPs and churn are paid features: the screen shows its locked state instead.
+            'segments' => ['denied' => true],
+            'vip' => ['denied' => true],
+            'churn' => null,
+        ]);
+    }
+
+    /** @return array{0: string, 1: array<string, string>} */
+    private function churnRequest(): array
+    {
+        return ['/churn', array_filter(['risk' => $this->risk === 'all' ? null : $this->risk])];
     }
 
     private function loadChurn(): void
     {
-        $this->churn = $this->callApi(function () {
-            try {
-                return app(LumexioApi::class)->get('/churn', array_filter(['risk' => $this->risk === 'all' ? null : $this->risk]));
-            } catch (AccessDeniedApiException) {
-                return null;
-            }
-        });
+        $this->fetchApi(
+            ['churn' => $this->churnRequest()],
+            fn (array $r) => $this->churn = $r['churn'],
+            'loadingChurn',
+            whenDenied: ['churn' => null],
+        );
     }
 
     public function selectSegment(string $segment): void

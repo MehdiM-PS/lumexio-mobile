@@ -4,27 +4,33 @@ namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
  * Stock › Fournisseurs: the supplier directory (GET /suppliers), each row
  * opening the existing supplier form.
  */
+#[Lazy]
 class Suppliers extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public string $search = '';
 
     public array $suppliers = [];
 
+    /** The list is being fetched in the background (search, return from a form). */
+    public bool $loading = false;
+
     public function mount(): void
     {
         $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     public function onResume(): void
@@ -36,18 +42,20 @@ class Suppliers extends NativeComponent
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
 
-        $this->suppliers = $this->callApi(fn () => app(LumexioApi::class)->get('/suppliers', array_filter([
+        $this->fetchApi(['suppliers' => ['/suppliers', array_filter([
             'search' => $this->search ?: null,
             'sort_by' => 'name',
             'per_page' => 100,
-        ])))['suppliers']['data'] ?? [];
+        ])]], function (array $r): void {
+            $this->suppliers = $r['suppliers']['suppliers']['data'] ?? [];
+        });
     }
 
     public function updatedSearch(): void

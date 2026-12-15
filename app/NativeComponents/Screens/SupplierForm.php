@@ -4,7 +4,6 @@ namespace App\NativeComponents\Screens;
 
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\LumexioApi;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 
@@ -52,7 +51,6 @@ class SupplierForm extends NativeComponent
 
     public function submit(): void
     {
-        $this->loading = true;
         $this->resetApiError();
 
         $body = [
@@ -67,16 +65,19 @@ class SupplierForm extends NativeComponent
 
         if ($this->supplierId === null) {
             $body['shop_id'] = LocalState::current()->shop_id;
-            $result = $this->callApi(fn () => app(LumexioApi::class)->post('/suppliers', $body));
-        } else {
-            $result = $this->callApi(fn () => app(LumexioApi::class)->patch('/suppliers/'.$this->supplierId, $body));
         }
 
-        $this->loading = false;
-
-        if ($result !== null) {
-            $this->back();
-        }
+        $this->sendApi(
+            $this->supplierId === null ? 'post' : 'patch',
+            $this->supplierId === null ? '/suppliers' : '/suppliers/'.$this->supplierId,
+            $body,
+            function (?array $result): void {
+                if ($result !== null) {
+                    $this->back();
+                }
+            },
+            'loading',
+        );
     }
 
     public function render(): View

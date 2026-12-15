@@ -63,7 +63,7 @@ it('shows the Ventes title and its section chips, CA & ventes active', function 
 
     $screen = Native::visit('/sales')
         ->assertTabActive('Ventes')
-        ->assertSee('Ventes')
+        ->assertNavTitle('Ventes')
         ->assertSee('CA & ventes')
         ->assertSee('Paniers abandonnés')
         ->assertSee('Acquisition');
@@ -95,6 +95,18 @@ it('sends the API period for the calendar segments', function (int $index, strin
         && ($request['period'] ?? null) === $period);
 })->with([[2, 'month'], [3, 'year']]);
 
+it('picks the period from the native segmented control, whose change Jump sends as an index', function () {
+    fakeSalesEndpoints();
+
+    $screen = Native::test(Sales::class);
+    $screen->assertElement('button_group', fn (array $n): bool => ($n['ref'] ?? null) === 'sales-period'
+        && ($n['props']['options'] ?? null) === ['7 j', '30 j', 'Ce mois', 'Année']);
+
+    $screen->fireEvent('sales-period', 13, ['index' => 2]);
+
+    expect($screen->get('salesPeriod'))->toBe('month');
+});
+
 it('shows the 4 KPI tiles with their signed deltas', function () {
     fakeSalesEndpoints();
 
@@ -112,7 +124,7 @@ it('hides the comparison table until Comparer is switched on', function () {
     $screen = Native::test(Sales::class);
     expect(findNodeByRef($screen->tree(), 'sales-comparison'))->toBeNull();
 
-    $screen->press('sales-compare-toggle');
+    $screen->toggle('sales-compare-toggle', true);
 
     expect(findNodeByRef($screen->tree(), 'sales-comparison'))->not->toBeNull();
     $screen->assertSee('Comparaison : 30 j vs 30 j préc.')->assertSee('79 800 €');

@@ -3,10 +3,10 @@
 namespace App\NativeComponents\Screens;
 
 use App\Models\LocalState;
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\NativeComponents\Concerns\LoadsFromCache;
-use App\Services\LumexioApi;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
@@ -23,6 +23,7 @@ use Native\Mobile\Edge\NativeComponent;
 #[Lazy]
 class Orders extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
     use HasHeaderChrome;
     use LoadsFromCache;
@@ -74,6 +75,14 @@ class Orders extends NativeComponent
 
     public ?array $selectedOrder = null;
 
+    /** A background fetch of the period or the search is running. */
+    public bool $loading = false;
+
+    /** The tapped order's detail is being fetched. */
+    public bool $openingOrder = false;
+
+    public ?int $openingOrderId = null;
+
     public function mount(): void
     {
         $this->loadFromCache();
@@ -83,7 +92,7 @@ class Orders extends NativeComponent
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
     protected function load(): void
@@ -93,25 +102,34 @@ class Orders extends NativeComponent
         $shopId = LocalState::current()->shop_id;
         $page = fn (int $page) => ['/orders', ['start_date' => $start, 'end_date' => $end, 'per_page' => 100, 'page' => $page]];
 
-        $r = $this->callApiMany([
+        $this->fetchApi([
             'me' => ['/auth/me'],
             'stats' => ['/orders/stats', ['start_date' => $start, 'end_date' => $end]],
             'page1' => $page(1),
-        ] + (filled($shopId) ? ['statuses' => ["/shops/{$shopId}/order-statuses"]] : []));
+        ] + (filled($shopId) ? ['statuses' => ["/shops/{$shopId}/order-statuses"]] : []), function (array $r) use ($page): void {
+            $this->currentUser = $r['me']['user'] ?? $this->currentUser;
+            $this->stats = $r['stats']['stats'] ?? [];
+            $this->statusTypes = collect($r['statuses']['statuses'] ?? [])
+                ->mapWithKeys(fn (array $status) => [mb_strtolower((string) $status['name']) => $status['type']])
+                ->all();
+            $this->setOrders([$r['page1']]);
 
-        $this->currentUser = $r['me']['user'] ?? $this->currentUser;
-        $this->stats = $r['stats']['stats'] ?? [];
-        $this->statusTypes = collect($r['statuses']['statuses'] ?? [])
-            ->mapWithKeys(fn (array $status) => [mb_strtolower((string) $status['name']) => $status['type']])
-            ->all();
+            // The rest of the period's pages, once page 1 says how many there are — fetched together.
+            $lastPage = min(self::MAX_PAGES, (int) ($r['page1']['pagination']['last_page'] ?? 1));
 
-        // The rest of the period's pages, once page 1 says how many there are — fetched together.
-        $lastPage = min(self::MAX_PAGES, (int) ($r['page1']['pagination']['last_page'] ?? 1));
-        $more = $lastPage > 1
-            ? $this->callApiMany(collect(range(2, $lastPage))->mapWithKeys(fn (int $n) => ["page{$n}" => $page($n)])->all())
-            : [];
+            if ($lastPage > 1) {
+                $this->fetchApi(
+                    collect(range(2, $lastPage))->mapWithKeys(fn (int $n) => ["page{$n}" => $page($n)])->all(),
+                    fn (array $more) => $this->setOrders([$r['page1'], ...array_values($more)]),
+                );
+            }
+        });
+    }
 
-        $this->orders = collect([$r['page1'], ...array_values($more)])
+    /** @param  list<array<string, mixed>|null>  $pages */
+    private function setOrders(array $pages): void
+    {
+        $this->orders = collect($pages)
             ->flatMap(fn (?array $response) => $response['orders'] ?? [])
             ->map(fn (array $order) => $this->compact($order))
             ->all();
@@ -184,12 +202,15 @@ class Orders extends NativeComponent
     {
         $this->resetApiError();
 
-        $this->searchResults = filled($this->search)
-            ? array_map(fn (array $order) => $this->compact($order), $this->callApi(fn () => app(LumexioApi::class)->get('/orders', [
-                'search' => $this->search,
-                'per_page' => 20,
-            ]))['orders'] ?? [])
-            : [];
+        if (blank($this->search)) {
+            $this->searchResults = [];
+
+            return;
+        }
+
+        $this->fetchApi(['orders' => ['/orders', ['search' => $this->search, 'per_page' => 20]]], function (array $r): void {
+            $this->searchResults = array_map(fn (array $order) => $this->compact($order), $r['orders']['orders'] ?? []);
+        });
     }
 
     public function showMore(): void
@@ -349,9 +370,12 @@ class Orders extends NativeComponent
 
     public function openOrder(int $id): void
     {
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/orders/'.$id));
+        $this->openingOrderId = $id;
 
-        $this->selectedOrder = $data['order'] ?? null;
+        $this->fetchApi(['order' => ['/orders/'.$id]], function (array $r): void {
+            $this->selectedOrder = $r['order']['order'] ?? null;
+            $this->openingOrderId = null;
+        }, 'openingOrder');
     }
 
     public function closeOrder(): void

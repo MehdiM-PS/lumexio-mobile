@@ -2,12 +2,14 @@
 
 namespace App\NativeComponents\Screens;
 
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -15,10 +17,13 @@ use Native\Mobile\Edge\NativeComponent;
  * only, so the period's figures and the weekly bars are aggregated here
  * from the cart list (newest first, read until the period start).
  */
+#[Lazy]
 class AbandonedCarts extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public const PERIODS = ['week' => '7 j', 'days30' => '30 j', 'month' => 'Ce mois', 'year' => 'Année'];
 
@@ -41,28 +46,39 @@ class AbandonedCarts extends NativeComponent
     /** The period's carts: [{total, converted, created_at}]. */
     public array $carts = [];
 
+    /** The period's carts are being fetched in the background. */
+    public bool $loading = false;
+
     public function mount(): void
     {
         $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $start = $this->periodStart();
-        $carts = [];
+        $this->loadPage(1, $this->periodStart(), []);
+    }
 
-        // ponytail: 10 pages × 100 carts per period; a period-scoped stats endpoint if a shop outgrows it.
-        for ($page = 1; $page <= self::MAX_PAGES; $page++) {
-            $response = $this->callApi(fn () => app(LumexioApi::class)->get('/abandoned-carts', ['per_page' => 100, 'page' => $page]));
+    /**
+     * Pages are newest first: keep fetching until one reaches the start of
+     * the period. ponytail: 10 pages × 100 carts per period; a period-scoped
+     * stats endpoint if a shop outgrows it.
+     *
+     * @param  list<array{total: float, converted: bool, created_at: string}>  $carts
+     */
+    private function loadPage(int $page, CarbonInterface $start, array $carts): void
+    {
+        $this->fetchApi(['carts' => ['/abandoned-carts', ['per_page' => 100, 'page' => $page]]], function (array $r) use ($page, $start, $carts): void {
+            $response = $r['carts'];
             $reachedStart = false;
 
             foreach ($response['abandoned_carts'] ?? [] as $cart) {
@@ -79,12 +95,14 @@ class AbandonedCarts extends NativeComponent
                 ];
             }
 
-            if ($reachedStart || $page >= ($response['pagination']['last_page'] ?? 1)) {
-                break;
-            }
-        }
+            if ($reachedStart || $page >= self::MAX_PAGES || $page >= ($response['pagination']['last_page'] ?? 1)) {
+                $this->carts = $carts;
 
-        $this->carts = $carts;
+                return;
+            }
+
+            $this->loadPage($page + 1, $start, $carts);
+        });
     }
 
     private function periodStart(): CarbonInterface

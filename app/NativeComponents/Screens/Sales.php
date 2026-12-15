@@ -2,11 +2,10 @@
 
 namespace App\NativeComponents\Screens;
 
-use App\Exceptions\Api\AccessDeniedApiException;
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\NativeComponents\Concerns\LoadsFromCache;
-use App\Services\LumexioApi;
 use App\Support\Money;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -23,6 +22,7 @@ use Native\Mobile\Edge\NativeComponent;
 #[Lazy]
 class Sales extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
     use HasHeaderChrome;
     use LoadsFromCache;
@@ -68,6 +68,9 @@ class Sales extends NativeComponent
     /** GET /segments/stats — [{name, customers_count}]; null when the plan excludes segments. */
     public ?array $segments = [];
 
+    /** A background fetch of the period is running. */
+    public bool $loading = false;
+
     public function mount(): void
     {
         $this->loadFromCache();
@@ -77,35 +80,32 @@ class Sales extends NativeComponent
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
     protected function load(): void
     {
         $this->resetApiError();
 
-        $r = app(LumexioApi::class)->getMany([
+        $this->fetchApi([
             'me' => ['/auth/me'],
             'revenue' => ['/revenue', $this->periodQuery()],
             'segments' => ['/segments/stats'],
-        ]);
-        // Segments are a paid feature: a plan without them shows no card, not an error.
-        if ($r['segments'] instanceof AccessDeniedApiException) {
-            $r['segments'] = ['segments' => null];
-        }
-        ['me' => $me, 'revenue' => $data, 'segments' => $segments] = array_map(
-            fn ($result) => $result instanceof \Throwable ? $this->handleApiException($result) : $result,
-            $r,
-        );
+        ], function (array $r): void {
+            ['me' => $me, 'revenue' => $data, 'segments' => $segments] = $r;
 
-        $this->currentUser = $me['user'] ?? $this->currentUser;
-        $this->metrics = $data['metrics'] ?? $this->metrics;
-        $this->topProducts = array_slice($data['top_products'] ?? [], 0, 5);
-        $this->categoryBreakdown = $data['charts']['category_breakdown'] ?? [];
-        $this->categoryChart = $data['charts']['category'] ?? ['labels' => [], 'datasets' => []];
-        $this->revenueChart = $data['charts']['revenue_margin'] ?? ['labels' => [], 'revenue' => [], 'margin' => []];
-        $this->basketChart = $data['charts']['avg_cart'] ?? ['labels' => [], 'avgCart' => [], 'groupBy' => 'daily'];
-        $this->segments = $segments === null ? [] : $segments['segments'];
+            $this->currentUser = $me['user'] ?? $this->currentUser;
+            $this->metrics = $data['metrics'] ?? $this->metrics;
+            $this->topProducts = array_slice($data['top_products'] ?? [], 0, 5);
+            $this->categoryBreakdown = $data['charts']['category_breakdown'] ?? [];
+            $this->categoryChart = $data['charts']['category'] ?? ['labels' => [], 'datasets' => []];
+            $this->revenueChart = $data['charts']['revenue_margin'] ?? ['labels' => [], 'revenue' => [], 'margin' => []];
+            $this->basketChart = $data['charts']['avg_cart'] ?? ['labels' => [], 'avgCart' => [], 'groupBy' => 'daily'];
+            $this->segments = $segments === null ? [] : $segments['segments'];
+        }, whenDenied: [
+            // Segments are a paid feature: a plan without them shows no card, not an error.
+            'segments' => ['segments' => null],
+        ]);
     }
 
     /** The 7 j / 30 j periods are rolling windows, sent as a custom range. */

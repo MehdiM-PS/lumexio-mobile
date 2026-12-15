@@ -287,3 +287,19 @@ it('serves expired data instantly inside staleWhileRevalidate, then refetches in
     });
     expect($fresh)->toBe(['n' => 2]);
 });
+
+it('answers a batch from the cache alone only once every request of it is cached', function () {
+    Http::fake([
+        '*/api/v1/shops*' => Http::response(['shops' => []]),
+        '*/api/v1/billing*' => Http::response(['plan' => null]),
+    ]);
+    $api = app(LumexioApi::class);
+    $batch = ['shops' => ['/shops'], 'billing' => ['/billing']];
+
+    $api->get('/shops');
+    expect($api->cachedMany($batch))->toBeNull();
+
+    $api->get('/billing');
+    expect($api->cachedMany($batch))->toBe(['shops' => ['shops' => []], 'billing' => ['plan' => null]]);
+    Http::assertSentCount(2);
+});

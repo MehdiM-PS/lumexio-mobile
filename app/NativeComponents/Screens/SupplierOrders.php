@@ -4,21 +4,24 @@ namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Support\Money;
 use App\Support\SupplierOrderPresenter;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
  * Stock › Commandes fournisseurs (GET /supplier-orders): stats, search,
  * status chips, "Masquer les terminées", and the order cards.
  */
+#[Lazy]
 class SupplierOrders extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public string $search = '';
 
@@ -34,10 +37,16 @@ class SupplierOrders extends NativeComponent
 
     public bool $hasMorePages = false;
 
+    /** The list is being fetched in the background (filters, search, return). */
+    public bool $loading = false;
+
+    /** The next page is being fetched. */
+    public bool $loadingMore = false;
+
     public function mount(): void
     {
         $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     public function onResume(): void
@@ -49,10 +58,10 @@ class SupplierOrders extends NativeComponent
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function query(int $page): array
+    private function listParameters(int $page): array
     {
         return array_filter([
             'search' => $this->search ?: null,
@@ -65,26 +74,31 @@ class SupplierOrders extends NativeComponent
         ]);
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/supplier-orders', $this->query(1)));
 
-        $this->orders = $data['orders']['data'] ?? [];
-        $this->stats = $data['stats'] ?? $this->stats;
-        $this->currentPage = 1;
-        $this->hasMorePages = ($data['orders']['pagination']['last_page'] ?? 1) > 1;
+        $this->fetchApi(['orders' => ['/supplier-orders', $this->listParameters(1)]], function (array $r): void {
+            $data = $r['orders'];
+
+            $this->orders = $data['orders']['data'] ?? [];
+            $this->stats = $data['stats'] ?? $this->stats;
+            $this->currentPage = 1;
+            $this->hasMorePages = ($data['orders']['pagination']['last_page'] ?? 1) > 1;
+        });
     }
 
     public function loadMore(): void
     {
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/supplier-orders', $this->query($this->currentPage + 1)));
+        $this->fetchApi(['orders' => ['/supplier-orders', $this->listParameters($this->currentPage + 1)]], function (array $r): void {
+            $data = $r['orders'];
 
-        if ($data !== null) {
-            $this->orders = [...$this->orders, ...($data['orders']['data'] ?? [])];
-            $this->currentPage++;
-            $this->hasMorePages = $this->currentPage < ($data['orders']['pagination']['last_page'] ?? $this->currentPage);
-        }
+            if ($data !== null) {
+                $this->orders = [...$this->orders, ...($data['orders']['data'] ?? [])];
+                $this->currentPage++;
+                $this->hasMorePages = $this->currentPage < ($data['orders']['pagination']['last_page'] ?? $this->currentPage);
+            }
+        }, 'loadingMore');
     }
 
     public function updatedSearch(): void

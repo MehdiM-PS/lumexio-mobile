@@ -4,19 +4,18 @@ namespace App\NativeComponents\Concerns;
 
 use App\Models\LocalState;
 use App\Services\AuthService;
-use App\Services\LumexioApi;
 use Native\Mobile\Edge\Transition;
 
 /**
  * Shared tab-bar header behavior — the shop-switcher and account bottom
  * sheets, their supporting data, and the header's navigation actions.
  * Mixed into every screen under `TabsLayout` so the shared
- * `native/partials/tab-header.blade.php` row can dispatch its `@press`
+ * `native/partials/tab-nav-bar.blade.php` toolbar can dispatch its `@tap`
  * callbacks against whichever screen is currently rendered, and so every screen's account-sheet partial
  * has the same name/email/initials without each screen redefining it.
  *
  * Requires the host screen to also `use HandlesApiErrors` (for
- * `callApi()`/`resetApiError()`), matching every existing screen in
+ * `fetchApi()`/`resetApiError()`), matching every existing screen in
  * this app. Host screens call `$this->loadCurrentUser()` from their own
  * `refresh()`/`mount()` — this trait doesn't call it automatically,
  * since some screens fetch it as part of a larger batched refresh.
@@ -33,6 +32,9 @@ trait HasHeaderChrome
 
     /** Plan name shown on the account sheet, from GET /billing (loaded when the sheet opens). */
     public ?string $accountPlan = null;
+
+    /** The shop switcher's list is being fetched. */
+    public bool $loadingSwitcherShops = false;
 
     public function openShopSwitcher(): void
     {
@@ -52,7 +54,9 @@ trait HasHeaderChrome
         $this->shopSheetOpen = false;
 
         if ($this->accountPlan === null && filled($this->currentShopId())) {
-            $this->accountPlan = $this->callApi(fn () => app(LumexioApi::class)->get('/billing'))['plan']['name'] ?? null;
+            $this->fetchApi(['billing' => ['/billing']], function (array $r): void {
+                $this->accountPlan = $r['billing']['plan']['name'] ?? null;
+            }, 'loadingAccountPlan');
         }
     }
 
@@ -109,9 +113,12 @@ trait HasHeaderChrome
         return LocalState::current()->shop_id;
     }
 
+    /** The header's avatar: GET /auth/me, from the cache or the background lane. */
     public function loadCurrentUser(): void
     {
-        $this->currentUser = $this->callApi(fn () => ['user' => app(AuthService::class)->me()])['user'] ?? null;
+        $this->fetchApi(['me' => ['/auth/me']], function (array $r): void {
+            $this->currentUser = $r['me']['user'] ?? $this->currentUser;
+        }, 'loadingCurrentUser');
     }
 
     public function accountName(): string
@@ -141,8 +148,8 @@ trait HasHeaderChrome
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/shops'));
-
-        $this->switcherShops = $data['shops'] ?? [];
+        $this->fetchApi(['shops' => ['/shops']], function (array $r): void {
+            $this->switcherShops = $r['shops']['shops'] ?? [];
+        }, 'loadingSwitcherShops');
     }
 }

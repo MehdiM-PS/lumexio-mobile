@@ -3,8 +3,8 @@
 namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\LumexioApi;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -12,6 +12,7 @@ use Native\Mobile\Edge\NativeComponent;
  * email, which then waits for confirmation). No appearance picker: the app
  * always follows the system appearance (see MISSING_API_ENDPOINTS.md).
  */
+#[Lazy]
 class Profile extends NativeComponent
 {
     use HandlesApiErrors;
@@ -30,13 +31,15 @@ class Profile extends NativeComponent
 
     public bool $saved = false;
 
+    /** The pending email change is being cancelled. */
+    public bool $cancellingEmail = false;
+
     public function mount(): void
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/auth/me'));
-
-        $this->fill($data['user'] ?? []);
+        // The #[Lazy] placeholder covers the wait, so it runs inline.
+        $this->fetchInline(fn () => $this->fetchApi(['me' => ['/auth/me']], fn (array $r) => $this->fill($r['me']['user'] ?? [])));
     }
 
     private function fill(array $user): void
@@ -55,22 +58,19 @@ class Profile extends NativeComponent
     public function save(): void
     {
         $this->resetApiError();
-        $this->saving = true;
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->patch('/auth/profile', array_filter([
+        $this->sendApi('patch', '/auth/profile', array_filter([
             'first_name' => trim($this->firstNameInput),
             'last_name' => trim($this->lastNameInput),
             'email' => $this->emailInput,
             'current_password' => $this->currentPasswordInput ?: null,
-        ])));
-
-        if ($data !== null) {
-            $this->fill($data['user'] ?? []);
-            $this->currentPasswordInput = '';
-            $this->saved = true;
-        }
-
-        $this->saving = false;
+        ]), function (?array $data): void {
+            if ($data !== null) {
+                $this->fill($data['user'] ?? []);
+                $this->currentPasswordInput = '';
+                $this->saved = true;
+            }
+        });
     }
 
     public function updatedFirstNameInput(): void
@@ -92,11 +92,11 @@ class Profile extends NativeComponent
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->delete('/auth/profile/pending-email'));
-
-        if ($data !== null) {
-            $this->pendingEmail = null;
-        }
+        $this->sendApi('delete', '/auth/profile/pending-email', [], function (?array $data): void {
+            if ($data !== null) {
+                $this->pendingEmail = null;
+            }
+        }, 'cancellingEmail');
     }
 
     public function goSecurity(): void

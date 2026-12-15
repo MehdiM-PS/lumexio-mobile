@@ -4,9 +4,10 @@ namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Support\Money;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
@@ -14,10 +15,12 @@ use Native\Mobile\Edge\NativeComponent;
  * value, and the products depleting fastest (GET /stock-depletion and
  * /alerts/stock-overview).
  */
+#[Lazy]
 class StockTrends extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public array $depletion = ['stats' => [], 'aggregate_chart' => ['labels' => [], 'quantity' => [], 'sold' => []], 'fastest_depleting' => []];
 
@@ -26,21 +29,27 @@ class StockTrends extends NativeComponent
     public function mount(): void
     {
         $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $this->depletion = $this->callApi(fn () => app(LumexioApi::class)->get('/stock-depletion')) ?? $this->depletion;
-        $this->valuation = $this->callApi(fn () => app(LumexioApi::class)->get('/alerts/stock-overview'))['valuation'] ?? [];
+
+        $this->fetchApi([
+            'depletion' => ['/stock-depletion'],
+            'overview' => ['/alerts/stock-overview'],
+        ], function (array $r): void {
+            $this->depletion = $r['depletion'] ?? $this->depletion;
+            $this->valuation = $r['overview']['valuation'] ?? [];
+        });
     }
 
     /** @return list<array{label: string, value: string, tone: string}> */

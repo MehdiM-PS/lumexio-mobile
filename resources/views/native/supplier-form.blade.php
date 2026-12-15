@@ -1,3 +1,5 @@
+@use('App\Icons\Ios')
+@use('App\Icons\AndroidOutlined')
 {{--
     `back` (show-navigation-icon) IS required here, despite this screen only
     ever being reached via navigate() (i.e. always pushed). Source-verified
@@ -27,58 +29,74 @@
 <top-bar title="{{ $supplierId === null ? 'Nouveau fournisseur' : 'Modifier le fournisseur' }}" back />
 
 @php
-    $label = 'text-sm text-theme-ink-muted';
-    $field = 'w-full py-[14] px-[14] rounded-xl border border-theme-outline bg-theme-surface text-base text-theme-on-surface';
+    // An inset-grouped form, as a new contact in Contacts: label leading,
+    // the field filling the rest of the row, footnotes under the groups.
+    $group = 'w-full rounded-[22] bg-theme-surface';
+    $row = 'w-full items-center gap-3 px-4 py-[12]';
+    $separator = 'h-[1] ml-4 bg-theme-outline';
+    $field = 'flex-1 text-[16] text-theme-on-surface';
+    $footnote = 'px-4 pt-[6] text-[13] leading-[18px] text-theme-on-surface-variant';
 @endphp
 <scroll-view fill>
-    <column class="w-full px-5 pt-3 pb-6 gap-4">
+    <column class="w-full px-4 pt-2 pb-8">
         @if ($lastApiError)
-            <row ref="supplier-form-error" class="w-full items-center gap-2 rounded-xl bg-theme-danger-soft px-4 py-[10]">
-                <text class="flex-1 text-[13] text-theme-danger-fg">{{ $lastApiError }}</text>
+            <row ref="supplier-form-error" class="w-full mb-3 items-center gap-[10] rounded-[16] bg-theme-danger-soft px-4 py-3">
+                <native:icon :ios="Ios::ExclamationmarkCircleFill" :android="AndroidOutlined::Error" :size="17" class="text-theme-danger-fg" />
+                <text class="flex-1 text-[15] text-theme-danger-fg">{{ $lastApiError }}</text>
             </row>
         @endif
 
-        <column class="w-full rounded-3xl bg-theme-surface border border-theme-card-line shadow-sm p-4 gap-[14]">
-            <column class="w-full gap-[6]">
-                <text font="medium" class="{{ $label }}">Nom</text>
+        <column class="{{ $group }}">
+            <row class="{{ $row }}">
+                <text class="w-[96] text-[16] text-theme-on-surface">Nom</text>
                 <native:bare-text-input ref="supplier-name" native:model="name" keyboard="text" placeholder="Nom du fournisseur" a11y-label="Nom" class="{{ $field }}" />
-            </column>
-            <column class="w-full gap-[6]">
-                <text font="medium" class="{{ $label }}">Contact</text>
+            </row>
+            <column class="{{ $separator }}" />
+            <row class="{{ $row }}">
+                <text class="w-[96] text-[16] text-theme-on-surface">Contact</text>
                 <native:bare-text-input ref="supplier-contact-name" native:model="contactName" keyboard="text" placeholder="Nom du contact" a11y-label="Contact" class="{{ $field }}" />
-            </column>
-            <column class="w-full gap-[6]">
-                <text font="medium" class="{{ $label }}">Email</text>
+            </row>
+            <column class="{{ $separator }}" />
+            <row class="{{ $row }}">
+                <text class="w-[96] text-[16] text-theme-on-surface">Email</text>
                 <native:bare-text-input ref="supplier-email" native:model="email" keyboard="email" placeholder="contact@fournisseur.com" a11y-label="Email" class="{{ $field }}" />
-            </column>
-            <column class="w-full gap-[6]">
-                <text font="medium" class="{{ $label }}">Téléphone</text>
+            </row>
+            <column class="{{ $separator }}" />
+            <row class="{{ $row }}">
+                <text class="w-[96] text-[16] text-theme-on-surface">Téléphone</text>
                 <native:bare-text-input ref="supplier-phone" native:model="phone" keyboard="phone" placeholder="+33 1 23 45 67 89" a11y-label="Téléphone" class="{{ $field }}" />
-            </column>
-            <column class="w-full gap-[6]">
-                <text font="medium" class="{{ $label }}">Adresse</text>
+            </row>
+            <column class="{{ $separator }}" />
+            <row class="{{ $row }}">
+                <text class="w-[96] text-[16] text-theme-on-surface">Adresse</text>
                 <native:bare-text-input ref="supplier-address" native:model="address" keyboard="text" placeholder="Adresse postale" a11y-label="Adresse" class="{{ $field }}" />
-            </column>
-            <column class="w-full gap-[6]">
-                <text font="medium" class="{{ $label }}">Délai de livraison (jours)</text>
-                <native:bare-text-input ref="supplier-lead-time" native:model="leadTimeDays" keyboard="number" placeholder="15" a11y-label="Délai de livraison en jours" class="{{ $field }}" />
-                <text class="text-xs text-theme-on-surface-variant">Vide : 15 jours par défaut. Les produits de ce fournisseur suivent ce délai.</text>
-            </column>
-            <column class="w-full gap-[6]">
-                <text font="medium" class="{{ $label }}">Notes</text>
-                <native:bare-text-input ref="supplier-notes" native:model="notes" keyboard="text" placeholder="Conditions, délais, remarques…" a11y-label="Notes" class="{{ $field }}" />
-            </column>
+            </row>
+        </column>
+
+        <column class="{{ $group }} mt-6">
+            <row class="{{ $row }}">
+                <text class="flex-1 text-[16] text-theme-on-surface">Délai de livraison</text>
+                <native:bare-text-input ref="supplier-lead-time" native:model="leadTimeDays" keyboard="number" placeholder="15" a11y-label="Délai de livraison en jours" class="w-[64] text-right text-[16] text-theme-on-surface" />
+                <text class="text-[16] text-theme-on-surface-variant">jours</text>
+            </row>
+        </column>
+        <text class="{{ $footnote }}">Vide : 15 jours par défaut. Les produits de ce fournisseur suivent ce délai.</text>
+
+        <column class="{{ $group }} mt-6">
+            <row class="{{ $row }} items-start">
+                <native:bare-text-input ref="supplier-notes" native:model="notes" keyboard="text" multiline :min-lines="3" placeholder="Notes : conditions, délais, remarques…" a11y-label="Notes" class="{{ $field }}" />
+            </row>
         </column>
     </column>
 </scroll-view>
 
-<native:bottom-bar>
-    <column class="w-full px-5 pt-[14] pb-2">
-        <pressable ref="supplier-submit" class="w-full h-[52] items-center justify-center rounded-full bg-theme-primary shadow-sm" @press="submit" a11y-label="Enregistrer">
+<native:bottom-bar class="glass">
+    <column class="w-full px-4 pt-3 pb-2">
+        <pressable ref="supplier-submit" class="w-full h-[50] items-center justify-center rounded-full bg-theme-primary" @press="submit" a11y-label="Enregistrer">
             @if ($loading)
                 <activity-indicator size="small" :color="theme('on-primary')" />
             @else
-                <text font="semibold" class="text-base text-theme-on-primary">Enregistrer</text>
+                <text font="semibold" class="text-[16] text-theme-on-primary">Enregistrer</text>
             @endif
         </pressable>
     </column>

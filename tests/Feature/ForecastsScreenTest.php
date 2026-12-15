@@ -95,7 +95,7 @@ it('switches the seasonality metric', function () {
     fakeForecastsEndpoint();
 
     $screen = Native::test(Forecasts::class);
-    $screen->press('forecast-heatmap-metric-2');
+    $screen->changeTab('forecast-heatmap-metric', 2);
 
     expect($screen->get('heatmapMetric'))->toBe(2);
     $screen->assertSee('valeurs en commandes par jour');

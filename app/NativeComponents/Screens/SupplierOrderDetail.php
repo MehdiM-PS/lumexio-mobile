@@ -3,11 +3,12 @@
 namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Support\Money;
 use App\Support\SupplierOrderPresenter;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Facades\Browser;
 use Native\Mobile\Facades\Dialog;
@@ -17,9 +18,11 @@ use Native\Mobile\Facades\Dialog;
  * margin, items with received quantities, status history, and the actions
  * the order's state allows (place, ship, receive, cancel, duplicate, delete).
  */
+#[Lazy]
 class SupplierOrderDetail extends NativeComponent
 {
     use HandlesApiErrors;
+    use LoadsFromCache;
 
     public const PENDING_STATUSES = SupplierOrderPresenter::PENDING;
 
@@ -29,8 +32,6 @@ class SupplierOrderDetail extends NativeComponent
 
     public array $supplier = [];
 
-    public bool $menuOpen = false;
-
     /** 'place' | 'cancel' | 'delete' while a confirmation sheet is up. */
     public ?string $confirming = null;
 
@@ -39,6 +40,12 @@ class SupplierOrderDetail extends NativeComponent
     /** item id → cumulative received quantity being entered. */
     public array $receivedDraft = [];
 
+    /** The order is being reloaded in the background (after a change). */
+    public bool $loading = false;
+
+    /** A transition, reception, duplicate or delete is being sent. */
+    public bool $working = false;
+
     public function mount(): void
     {
         $this->order = $this->data('order', [
@@ -46,30 +53,44 @@ class SupplierOrderDetail extends NativeComponent
             'reference' => '',
         ]);
 
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
     public function loadDetail(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/supplier-orders/'.$this->order['id']));
+        $this->fetchApi(['order' => ['/supplier-orders/'.$this->order['id']]], function (array $r): void {
+            if ($r['order'] !== null) {
+                $this->order = $r['order']['order'];
+            }
 
-        if ($data !== null) {
-            $this->order = $data['order'];
-        }
+            $supplierId = $this->order['supplier']['id'] ?? null;
 
-        $supplierId = $this->order['supplier']['id'] ?? null;
-        $this->supplier = $supplierId
-            ? ($this->callApi(fn () => app(LumexioApi::class)->get('/suppliers/'.$supplierId))['supplier'] ?? [])
-            : [];
+            if (! $supplierId) {
+                $this->supplier = [];
+
+                return;
+            }
+
+            $this->fetchApi(['supplier' => ['/suppliers/'.$supplierId]], function (array $r): void {
+                $this->supplier = $r['supplier']['supplier'] ?? [];
+            }, 'loadingSupplier');
+        });
+    }
+
+    /** After a change: the order again from the network, in the background. */
+    private function reload(): void
+    {
+        $this->bustApiCache();
+        $this->load();
     }
 
     public function status(): array
@@ -169,20 +190,18 @@ class SupplierOrderDetail extends NativeComponent
     {
         $this->resetApiError();
 
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/supplier-orders/'.$this->order['id'].'/transition', [
-            'status' => $status,
-        ]));
-
-        if ($result !== null) {
-            $this->confirming = null;
-            Dialog::toast(match ($status) {
-                'commandee' => 'Commande passée au fournisseur',
-                'en_cours' => 'Commande en cours de livraison',
-                'annulee' => 'Commande annulée',
-                default => 'Statut mis à jour',
-            });
-            $this->loadDetail();
-        }
+        $this->sendApi('post', '/supplier-orders/'.$this->order['id'].'/transition', ['status' => $status], function (?array $result) use ($status): void {
+            if ($result !== null) {
+                $this->confirming = null;
+                Dialog::toast(match ($status) {
+                    'commandee' => 'Commande passée au fournisseur',
+                    'en_cours' => 'Commande en cours de livraison',
+                    'annulee' => 'Commande annulée',
+                    default => 'Statut mis à jour',
+                });
+                $this->reload();
+            }
+        }, 'working');
     }
 
     public function askPlace(): void
@@ -195,20 +214,13 @@ class SupplierOrderDetail extends NativeComponent
         $this->transitionTo('en_cours');
     }
 
-    public function toggleMenu(): void
-    {
-        $this->menuOpen = ! $this->menuOpen;
-    }
-
     public function askCancel(): void
     {
-        $this->menuOpen = false;
         $this->confirming = 'cancel';
     }
 
     public function askDelete(): void
     {
-        $this->menuOpen = false;
         $this->confirming = 'delete';
     }
 
@@ -243,12 +255,13 @@ class SupplierOrderDetail extends NativeComponent
     private function deleteOrder(): void
     {
         $this->resetApiError();
-        $this->callApi(fn () => app(LumexioApi::class)->delete('/supplier-orders/'.$this->order['id']));
 
-        if ($this->lastApiError === null) {
-            Dialog::toast('Commande supprimée');
-            $this->back();
-        }
+        $this->sendApi('delete', '/supplier-orders/'.$this->order['id'], [], function (?array $deleted): void {
+            if ($deleted !== null) {
+                Dialog::toast('Commande supprimée');
+                $this->back();
+            }
+        }, 'working');
     }
 
     public function openReceive(): void
@@ -283,15 +296,13 @@ class SupplierOrderDetail extends NativeComponent
     {
         $this->resetApiError();
 
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/supplier-orders/'.$this->order['id'].'/receive', [
-            'received_quantities' => $this->receivedDraft,
-        ]));
-
-        if ($result !== null) {
-            $this->receiving = false;
-            Dialog::toast(($result['order']['status'] ?? null) === 'recue' ? 'Réception complète enregistrée' : 'Réception partielle enregistrée');
-            $this->loadDetail();
-        }
+        $this->sendApi('post', '/supplier-orders/'.$this->order['id'].'/receive', ['received_quantities' => $this->receivedDraft], function (?array $result): void {
+            if ($result !== null) {
+                $this->receiving = false;
+                Dialog::toast(($result['order']['status'] ?? null) === 'recue' ? 'Réception complète enregistrée' : 'Réception partielle enregistrée');
+                $this->reload();
+            }
+        }, 'working');
     }
 
     /** Kept for the existing "Tout reçu" flow: every line received in full. */
@@ -303,20 +314,18 @@ class SupplierOrderDetail extends NativeComponent
 
     public function duplicate(): void
     {
-        $this->menuOpen = false;
         $this->resetApiError();
 
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/supplier-orders/'.$this->order['id'].'/duplicate'));
-
-        if ($result !== null) {
-            Dialog::toast('Commande dupliquée en brouillon');
-            $this->navigate('/supplier-orders/'.$result['order']['id'], ['order' => $result['order']]);
-        }
+        $this->sendApi('post', '/supplier-orders/'.$this->order['id'].'/duplicate', [], function (?array $result): void {
+            if ($result !== null) {
+                Dialog::toast('Commande dupliquée en brouillon');
+                $this->navigate('/supplier-orders/'.$result['order']['id'], ['order' => $result['order']]);
+            }
+        }, 'working');
     }
 
     public function edit(): void
     {
-        $this->menuOpen = false;
         $this->navigate('/supplier-orders/'.$this->order['id'].'/edit');
     }
 
@@ -332,6 +341,12 @@ class SupplierOrderDetail extends NativeComponent
         if (filled($this->supplier['email'] ?? null)) {
             Browser::open('mailto:'.$this->supplier['email'].'?subject='.rawurlencode('Commande '.$this->order['reference']));
         }
+    }
+
+    /** Drawn under a top bar: NativePHP's spinner, not the tab-screen skeleton. */
+    protected function skeletonView(): ?string
+    {
+        return null;
     }
 
     public function render(): View

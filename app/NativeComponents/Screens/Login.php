@@ -28,27 +28,24 @@ class Login extends NativeComponent
 
     public function submit(): void
     {
-        $this->loading = true;
         $this->resetApiError();
 
         $code = $this->twoFactorRequired && ! $this->useRecoveryCode ? $this->twoFactorCode : null;
         $recoveryCode = $this->twoFactorRequired && $this->useRecoveryCode ? $this->twoFactorCode : null;
 
-        $user = $this->callApi(function () use ($code, $recoveryCode): ?array {
-            try {
-                return app(AuthService::class)->login($this->email, $this->password, 'Lumexio iOS', $code, $recoveryCode);
-            } catch (TwoFactorRequiredApiException) {
-                $this->twoFactorRequired = true;
-
-                return null;
+        $this->sendApi('post', '/auth/login', AuthService::loginBody($this->email, $this->password, 'Lumexio iOS', $code, $recoveryCode), function (?array $data): void {
+            if ($data !== null && $this->callApi(fn () => app(AuthService::class)->startSession($data)) !== null) {
+                $this->replace('/shops/select');
             }
+        }, 'loading', function (\Throwable $e): bool {
+            if (! $e instanceof TwoFactorRequiredApiException) {
+                return false;
+            }
+
+            $this->twoFactorRequired = true;
+
+            return true;
         });
-
-        $this->loading = false;
-
-        if ($user !== null) {
-            $this->replace('/shops/select');
-        }
     }
 
     public function toggleRecoveryCode(): void

@@ -3,12 +3,14 @@
 namespace App\NativeComponents\Screens;
 
 use App\Models\LocalState;
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Support\GoalPresenter;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Facades\Dialog;
 
@@ -17,10 +19,13 @@ use Native\Mobile\Facades\Dialog;
  * suggested goals the shop doesn't track yet, and a per-goal history sheet
  * (GET /shops/{shop}/goals, /goal-suggestions, /goals/{id}/periods).
  */
+#[Lazy]
 class Goals extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public const VIEWS = ['current' => 'En cours', 'upcoming' => 'À venir', 'finished' => 'Terminés'];
 
@@ -41,10 +46,23 @@ class Goals extends NativeComponent
 
     public array $history = [];
 
+    /** The goals are being fetched in the background (onResume, after a change). */
+    public bool $loading = false;
+
+    /** The open goal's closed periods are being fetched. */
+    public bool $loadingHistory = false;
+
+    public bool $creatingSuggestion = false;
+
+    /** The suggested metric whose goal is being created. */
+    public ?string $creatingMetric = null;
+
+    public bool $archiving = false;
+
     public function mount(): void
     {
         $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     public function onResume(): void
@@ -56,10 +74,10 @@ class Goals extends NativeComponent
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
         $shopId = LocalState::current()->shop_id;
@@ -68,19 +86,31 @@ class Goals extends NativeComponent
             return;
         }
 
-        $this->goals = $this->callApi(fn () => app(LumexioApi::class)->get("/shops/{$shopId}/goals"))['goals'] ?? [];
+        $this->fetchApi(['goals' => ["/shops/{$shopId}/goals"]], function (array $r) use ($shopId): void {
+            $this->goals = $r['goals']['goals'] ?? [];
 
-        $tracked = array_column($this->goals, 'metric');
-        $this->suggestions = collect(self::SUGGESTABLE)
-            ->reject(fn (string $metric) => in_array($metric, $tracked, true))
-            ->take(2)
-            ->map(fn (string $metric) => [
-                'metric' => $metric,
-                'target' => $this->callApi(fn () => app(LumexioApi::class)->get("/shops/{$shopId}/goal-suggestions", ['metric' => $metric, 'period' => 'month']))['suggestion']['realistic'] ?? null,
-            ])
-            ->filter(fn (array $suggestion) => $suggestion['target'] !== null)
-            ->values()
-            ->all();
+            $tracked = array_column($this->goals, 'metric');
+            $metrics = collect(self::SUGGESTABLE)
+                ->reject(fn (string $metric) => in_array($metric, $tracked, true))
+                ->take(2);
+
+            if ($metrics->isEmpty()) {
+                $this->suggestions = [];
+
+                return;
+            }
+
+            $this->fetchApi(
+                $metrics->mapWithKeys(fn (string $metric) => [$metric => ["/shops/{$shopId}/goal-suggestions", ['metric' => $metric, 'period' => 'month']]])->all(),
+                function (array $suggestions): void {
+                    $this->suggestions = collect($suggestions)
+                        ->map(fn (?array $response, string $metric) => ['metric' => $metric, 'target' => $response['suggestion']['realistic'] ?? null])
+                        ->filter(fn (array $suggestion) => $suggestion['target'] !== null)
+                        ->values()
+                        ->all();
+                },
+            );
+        });
     }
 
     public function viewOf(array $goal): string
@@ -192,27 +222,35 @@ class Goals extends NativeComponent
         }
 
         $this->resetApiError();
-        $created = $this->callApi(fn () => app(LumexioApi::class)->post("/shops/{$shopId}/goals", [
+        $this->creatingMetric = $metric;
+
+        $this->sendApi('post', "/shops/{$shopId}/goals", [
             'metric' => $metric,
             'visibility' => 'shared',
             'kind' => 'recurring',
             'period' => 'month',
             'target' => $suggestion['target'],
             'suggestion_level' => 'realistic',
-        ]));
+        ], function (?array $created): void {
+            $this->creatingMetric = null;
 
-        if ($created !== null) {
-            Dialog::toast('Objectif créé');
-            $this->bustApiCache();
-            $this->load();
-        }
+            if ($created !== null) {
+                Dialog::toast('Objectif créé');
+                $this->bustApiCache();
+                $this->load();
+            }
+        }, 'creatingSuggestion');
     }
 
     public function openGoal(int $id): void
     {
         $shopId = LocalState::current()->shop_id;
         $this->openGoalId = $id;
-        $this->history = $this->callApi(fn () => app(LumexioApi::class)->get("/shops/{$shopId}/goals/{$id}/periods"))['periods'] ?? [];
+        $this->history = [];
+
+        $this->fetchApi(['periods' => ["/shops/{$shopId}/goals/{$id}/periods"]], function (array $r): void {
+            $this->history = $r['periods']['periods'] ?? [];
+        }, 'loadingHistory');
     }
 
     public function closeGoal(): void
@@ -254,14 +292,15 @@ class Goals extends NativeComponent
         $id = $this->openGoalId;
 
         $this->resetApiError();
-        $this->callApi(fn () => app(LumexioApi::class)->post("/shops/{$shopId}/goals/{$id}/archive"));
 
-        if ($this->lastApiError === null) {
-            Dialog::toast('Objectif archivé');
-            $this->closeGoal();
-            $this->bustApiCache();
-            $this->load();
-        }
+        $this->sendApi('post', "/shops/{$shopId}/goals/{$id}/archive", [], function (?array $archived): void {
+            if ($archived !== null) {
+                Dialog::toast('Objectif archivé');
+                $this->closeGoal();
+                $this->bustApiCache();
+                $this->load();
+            }
+        }, 'archiving');
     }
 
     public function newGoal(): void

@@ -3,9 +3,9 @@
 namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\LumexioApi;
 use App\Support\Money;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Facades\Dialog;
 
@@ -15,6 +15,7 @@ use Native\Mobile\Facades\Dialog;
  * draft (POST, or PATCH when editing). Réappro hands over prefilled lines
  * through navigation data.
  */
+#[Lazy]
 class SupplierOrderForm extends NativeComponent
 {
     use HandlesApiErrors;
@@ -50,34 +51,49 @@ class SupplierOrderForm extends NativeComponent
 
     public bool $saving = false;
 
+    /** The product search is running in the background. */
+    public bool $searching = false;
+
+    /** The new supplier is being created. */
+    public bool $creatingSupplier = false;
+
+    /**
+     * The #[Lazy] placeholder covers the wait, so the load runs inline; a
+     * form never revalidates in the background under the user's edits.
+     */
     public function mount(): void
     {
         $this->orderId = $this->param('id');
         $this->expectedDeliveryDate = today()->addWeek()->toDateString();
-        $this->loadSuppliers();
 
-        if ($this->orderId !== null) {
-            $this->loadOrder();
+        $this->fetchInline(function (): void {
+            $this->fetchApi(['suppliers' => $this->suppliersRequest()] + ($this->orderId !== null ? ['order' => ['/supplier-orders/'.$this->orderId]] : []), function (array $r): void {
+                $this->suppliers = $r['suppliers']['suppliers']['data'] ?? [];
 
-            return;
-        }
+                if ($this->orderId !== null) {
+                    $this->fillFromOrder($r['order']['order'] ?? null);
 
-        $this->items = $this->data('items', []);
-        $supplierId = $this->data('supplier_id');
-        if ($supplierId !== null) {
-            $this->supplierName = collect($this->suppliers)->firstWhere('id', (int) $supplierId)['name'] ?? self::NO_SUPPLIER;
-        }
+                    return;
+                }
+
+                $this->items = $this->data('items', []);
+                $supplierId = $this->data('supplier_id');
+
+                if ($supplierId !== null) {
+                    $this->supplierName = collect($this->suppliers)->firstWhere('id', (int) $supplierId)['name'] ?? self::NO_SUPPLIER;
+                }
+            });
+        });
     }
 
-    private function loadSuppliers(): void
+    /** @return array{0: string, 1: array<string, mixed>} */
+    private function suppliersRequest(): array
     {
-        $this->suppliers = $this->callApi(fn () => app(LumexioApi::class)->get('/suppliers', ['per_page' => 100, 'sort_by' => 'name']))['suppliers']['data'] ?? [];
+        return ['/suppliers', ['per_page' => 100, 'sort_by' => 'name']];
     }
 
-    private function loadOrder(): void
+    private function fillFromOrder(?array $order): void
     {
-        $order = $this->callApi(fn () => app(LumexioApi::class)->get('/supplier-orders/'.$this->orderId))['order'] ?? null;
-
         if (! $order) {
             return;
         }
@@ -118,9 +134,14 @@ class SupplierOrderForm extends NativeComponent
             return;
         }
 
-        $api = app(LumexioApi::class);
-        $products = $this->callApi(fn () => $api->get('/products', ['search' => $this->search, 'per_page' => 8]))['products'] ?? [];
-        $variants = $this->callApi(fn () => $api->get('/products/variants', ['search' => $this->search, 'per_page' => 8]))['variants'] ?? [];
+        $this->fetchApi([
+            'products' => ['/products', ['search' => $this->search, 'per_page' => 8]],
+            'variants' => ['/products/variants', ['search' => $this->search, 'per_page' => 8]],
+        ], fn (array $r) => $this->setResults($r['products']['products'] ?? [], $r['variants']['variants'] ?? []), 'searching');
+    }
+
+    private function setResults(array $products, array $variants): void
+    {
         $inCart = collect($this->items)->map(fn (array $item) => $this->lineKey($item));
 
         $this->results = collect($products)->map(fn (array $product) => [
@@ -194,18 +215,23 @@ class SupplierOrderForm extends NativeComponent
     {
         $this->resetApiError();
 
-        $created = $this->callApi(fn () => app(LumexioApi::class)->post('/suppliers', array_filter([
+        $this->sendApi('post', '/suppliers', array_filter([
             'name' => $this->newSupplierName,
             'email' => $this->newSupplierEmail ?: null,
             'phone' => $this->newSupplierPhone ?: null,
-        ])));
+        ]), function (?array $created): void {
+            if ($created === null) {
+                return;
+            }
 
-        if ($created !== null) {
-            $this->loadSuppliers();
             $this->supplierName = $created['supplier']['name'] ?? $this->newSupplierName;
             $this->newSupplierName = $this->newSupplierEmail = $this->newSupplierPhone = '';
             $this->supplierSheetOpen = false;
-        }
+
+            $this->fetchApi(['suppliers' => $this->suppliersRequest()], function (array $r): void {
+                $this->suppliers = $r['suppliers']['suppliers']['data'] ?? $this->suppliers;
+            }, 'loadingSuppliers');
+        }, 'creatingSupplier');
     }
 
     public function save(): void
@@ -217,7 +243,6 @@ class SupplierOrderForm extends NativeComponent
         }
 
         $this->resetApiError();
-        $this->saving = true;
 
         $payload = array_filter([
             'name' => $this->name ?: null,
@@ -233,19 +258,21 @@ class SupplierOrderForm extends NativeComponent
             ], fn ($value) => $value !== null), $this->items),
         ], fn ($value) => $value !== null);
 
-        $saved = $this->callApi(fn () => $this->orderId === null
-            ? app(LumexioApi::class)->post('/supplier-orders', $payload)
-            : app(LumexioApi::class)->patch('/supplier-orders/'.$this->orderId, $payload));
+        $this->sendApi(
+            $this->orderId === null ? 'post' : 'patch',
+            $this->orderId === null ? '/supplier-orders' : '/supplier-orders/'.$this->orderId,
+            $payload,
+            function (?array $saved): void {
+                if ($saved !== null) {
+                    Dialog::toast('Brouillon enregistré');
 
-        $this->saving = false;
-
-        if ($saved !== null) {
-            Dialog::toast('Brouillon enregistré');
-
-            $this->orderId === null
-                ? $this->replace('/supplier-orders/'.$saved['order']['id'])
-                : $this->back();
-        }
+                    $this->orderId === null
+                        ? $this->replace('/supplier-orders/'.$saved['order']['id'])
+                        : $this->back();
+                }
+            },
+            'saving',
+        );
     }
 
     public function render(): View

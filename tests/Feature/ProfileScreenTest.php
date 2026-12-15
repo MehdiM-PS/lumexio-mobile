@@ -125,3 +125,16 @@ it('splits a legacy single name field into first and last name', function () {
         ->and($screen->get('lastNameInput'))->toBe('de La Fontaine')
         ->and(findNodeByRef($screen->tree(), 'profile-initials')['props']['text'] ?? null)->toBe('JD');
 });
+
+it('ignores a second password change while the first one is still being sent', function () {
+    Http::fake();
+
+    Native::test(Security::class)
+        ->set('currentPasswordInput', 'old-pass')
+        ->set('newPasswordInput', 'new-pass-123')
+        ->set('newPasswordConfirmationInput', 'new-pass-123')
+        ->set('savingPassword', true)
+        ->call('changePassword');
+
+    Http::assertNothingSent();
+});

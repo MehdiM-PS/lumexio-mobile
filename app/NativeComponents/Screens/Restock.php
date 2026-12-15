@@ -4,10 +4,11 @@ namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Edge\Transition;
 use Native\Mobile\Facades\Dialog;
@@ -17,10 +18,12 @@ use Native\Mobile\Facades\Dialog;
  * selection "cart" that becomes supplier-order drafts — one supplier opens
  * the prefilled form, several are drafted directly (POST /supplier-orders).
  */
+#[Lazy]
 class Restock extends NativeComponent
 {
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public string $search = '';
 
@@ -32,30 +35,38 @@ class Restock extends NativeComponent
     /** Selected suggestion keys ("p12" / "v34"). */
     public array $selected = [];
 
+    /** The suggestions are being fetched in the background (search). */
+    public bool $loading = false;
+
+    /** The draft orders of several suppliers are being created. */
+    public bool $creatingOrders = false;
+
     public function mount(): void
     {
         $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
 
-        $this->suggestions = $this->callApi(fn () => app(LumexioApi::class)->get('/restock', array_filter([
+        $this->fetchApi(['restock' => ['/restock', array_filter([
             'search' => $this->search ?: null,
             'urgency' => 'month',
-        ])))['suggestions'] ?? [];
+        ])]], function (array $r): void {
+            $this->suggestions = $r['restock']['suggestions'] ?? [];
 
-        $keys = array_map(fn (array $suggestion) => $this->keyOf($suggestion), $this->suggestions);
-        $this->selected = array_values(array_intersect($this->selected, $keys));
+            $keys = array_map(fn (array $suggestion) => $this->keyOf($suggestion), $this->suggestions);
+            $this->selected = array_values(array_intersect($this->selected, $keys));
+        });
     }
 
     public function updatedSearch(): void
@@ -221,19 +232,36 @@ class Restock extends NativeComponent
         }
 
         $this->resetApiError();
-        foreach ($bySupplier as $supplier => $items) {
-            $this->callApi(fn () => app(LumexioApi::class)->post('/supplier-orders', array_filter([
-                'supplier_id' => $supplier !== '' ? (int) $supplier : null,
-                'name' => 'Réappro '.Carbon::today()->format('d/m'),
-                'items' => array_map(fn (array $line) => array_intersect_key($line, array_flip(['product_id', 'product_variant_id', 'supplier_reference', 'quantity', 'unit_cost'])), $lines($items)),
-            ], fn ($value) => $value !== null)));
-        }
+        $this->createNextOrder($bySupplier->map(fn ($items, $supplier) => array_filter([
+            'supplier_id' => $supplier !== '' ? (int) $supplier : null,
+            'name' => 'Réappro '.Carbon::today()->format('d/m'),
+            'items' => array_map(fn (array $line) => array_intersect_key($line, array_flip(['product_id', 'product_variant_id', 'supplier_reference', 'quantity', 'unit_cost'])), $lines($items)),
+        ], fn ($value) => $value !== null))->values()->all(), $bySupplier->count());
+    }
 
-        if ($this->lastApiError === null) {
-            Dialog::toast($bySupplier->count().' commandes créées en brouillon');
+    /**
+     * One supplier's draft at a time on the background lane, stopping at
+     * the first failure (already reported on the screen).
+     *
+     * @param  list<array<string, mixed>>  $orders
+     */
+    private function createNextOrder(array $orders, int $total): void
+    {
+        if ($orders === []) {
+            Dialog::toast($total.' commandes créées en brouillon');
             $this->selected = [];
             $this->replace('/stock/supplier-orders')->transition(Transition::Fade);
+
+            return;
         }
+
+        $order = array_shift($orders);
+
+        $this->sendApi('post', '/supplier-orders', $order, function (?array $created) use ($orders, $total): void {
+            if ($created !== null) {
+                $this->createNextOrder($orders, $total);
+            }
+        }, 'creatingOrders');
     }
 
     public function openItem(string $type, int $id): void

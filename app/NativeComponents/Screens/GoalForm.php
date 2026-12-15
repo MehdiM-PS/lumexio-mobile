@@ -3,12 +3,13 @@
 namespace App\NativeComponents\Screens;
 
 use App\Models\LocalState;
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\LumexioApi;
 use App\Support\GoalPresenter;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Facades\Dialog;
 
@@ -17,8 +18,10 @@ use Native\Mobile\Facades\Dialog;
  * /shops/{shop}/goals, with the API's realistic suggestion pre-filled for
  * the metrics and periods it can calibrate.
  */
+#[Lazy]
 class GoalForm extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
 
     public const PERIODS = ['month' => 'Mensuel', 'quarter' => 'Trimestriel', 'year' => 'Annuel'];
@@ -58,17 +61,17 @@ class GoalForm extends NativeComponent
 
     public bool $saving = false;
 
+    /** The realistic target is being fetched for the new metric or period. */
+    public bool $loadingSuggestion = false;
+
     public function mount(): void
     {
         $this->goalId = filled($id = $this->param('id')) ? (int) $id : null;
         $this->startsOn = today()->addDay()->toDateString();
         $this->endsOn = today()->addDays(7)->toDateString();
 
-        if ($this->goalId !== null) {
-            $this->loadGoal();
-        } else {
-            $this->loadSuggestion();
-        }
+        // The #[Lazy] placeholder covers the first load, so it runs inline.
+        $this->fetchInline(fn () => $this->goalId !== null ? $this->loadGoal() : $this->loadSuggestion());
     }
 
     private function shopId(): ?string
@@ -78,8 +81,11 @@ class GoalForm extends NativeComponent
 
     private function loadGoal(): void
     {
-        $goal = $this->callApi(fn () => app(LumexioApi::class)->get("/shops/{$this->shopId()}/goals/{$this->goalId}"))['goal'] ?? null;
+        $this->fetchApi(['goal' => ["/shops/{$this->shopId()}/goals/{$this->goalId}"]], fn (array $r) => $this->fillFromGoal($r['goal']['goal'] ?? null));
+    }
 
+    private function fillFromGoal(?array $goal): void
+    {
         if (! $goal) {
             return;
         }
@@ -111,16 +117,18 @@ class GoalForm extends NativeComponent
             return;
         }
 
-        $suggestion = $this->callApi(fn () => app(LumexioApi::class)->get("/shops/{$this->shopId()}/goal-suggestions", [
+        $this->fetchApi(['suggestion' => ["/shops/{$this->shopId()}/goal-suggestions", [
             'metric' => $this->metric,
             'period' => $this->period,
-        ]))['suggestion'] ?? null;
+        ]]], function (array $r): void {
+            $suggestion = $r['suggestion']['suggestion'] ?? null;
 
-        if ($suggestion) {
-            $this->suggestedTarget = (float) $suggestion['realistic'];
-            $this->suggestionExplanation = $this->explanationText($suggestion['explanation'] ?? null);
-            $this->target = $this->formatInput($this->suggestedTarget);
-        }
+            if ($suggestion) {
+                $this->suggestedTarget = (float) $suggestion['realistic'];
+                $this->suggestionExplanation = $this->explanationText($suggestion['explanation'] ?? null);
+                $this->target = $this->formatInput($this->suggestedTarget);
+            }
+        }, 'loadingSuggestion');
     }
 
     /**
@@ -194,9 +202,21 @@ class GoalForm extends NativeComponent
         $this->autoSeasonal = ! $this->autoSeasonal;
     }
 
+    /** The Période segmented control's pick, by its index in PERIODS. */
+    public function selectPeriodAt(int $index): void
+    {
+        $this->selectPeriod(array_keys(self::PERIODS)[$index] ?? 'month');
+    }
+
     public function selectVisibility(string $visibility): void
     {
         $this->visibility = $visibility;
+    }
+
+    /** The Visibilité segmented control's pick: 0 shared, 1 personal. */
+    public function selectVisibilityAt(int $index): void
+    {
+        $this->selectVisibility($index === 1 ? 'personal' : 'shared');
     }
 
     /** Adds the period after the last override (or the next one), at the current target. */
@@ -263,7 +283,6 @@ class GoalForm extends NativeComponent
     public function save(): void
     {
         $this->resetApiError();
-        $this->saving = true;
 
         $payload = array_filter([
             'name' => filled($this->name) ? $this->name : null,
@@ -281,16 +300,18 @@ class GoalForm extends NativeComponent
                 : null,
         ], fn ($value) => $value !== null);
 
-        $saved = $this->callApi(fn () => $this->goalId === null
-            ? app(LumexioApi::class)->post("/shops/{$this->shopId()}/goals", $payload)
-            : app(LumexioApi::class)->patch("/shops/{$this->shopId()}/goals/{$this->goalId}", $payload));
-
-        $this->saving = false;
-
-        if ($saved !== null) {
-            Dialog::toast($this->goalId === null ? 'Objectif créé' : 'Objectif modifié');
-            $this->back();
-        }
+        $this->sendApi(
+            $this->goalId === null ? 'post' : 'patch',
+            $this->goalId === null ? "/shops/{$this->shopId()}/goals" : "/shops/{$this->shopId()}/goals/{$this->goalId}",
+            $payload,
+            function (?array $saved): void {
+                if ($saved !== null) {
+                    Dialog::toast($this->goalId === null ? 'Objectif créé' : 'Objectif modifié');
+                    $this->back();
+                }
+            },
+            'saving',
+        );
     }
 
     public function render(): View

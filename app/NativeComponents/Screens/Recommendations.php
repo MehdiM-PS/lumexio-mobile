@@ -3,10 +3,12 @@
 namespace App\NativeComponents\Screens;
 
 use App\Models\LocalState;
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Facades\Dialog;
 
@@ -15,10 +17,13 @@ use Native\Mobile\Facades\Dialog;
  * actions, plus the done (with resolution follow-up) and rejected lists
  * (GET /recommendations, /recommendations/actioned, /recommendations/rejected).
  */
+#[Lazy]
 class Recommendations extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
     use HasHeaderChrome;
+    use LoadsFromCache;
 
     public const VIEWS = ['Ouvertes', 'Effectuées', 'Rejetées'];
 
@@ -57,29 +62,42 @@ class Recommendations extends NativeComponent
 
     public array $rejected = [];
 
+    /** The lists are being fetched in the background (after an action). */
+    public bool $loading = false;
+
+    /** A recommendation is being marked, rejected or restored. */
+    public bool $acting = false;
+
+    public ?int $actingId = null;
+
     public function mount(): void
     {
         $this->loadCurrentUser();
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
-        $api = app(LumexioApi::class);
 
-        $this->open = $this->callApi(fn () => $api->get('/recommendations'))['recommendations'] ?? [];
-        $this->actioned = $this->callApi(fn () => $api->get('/recommendations/actioned'))['recommendations'] ?? [];
-        $this->rejected = $this->callApi(fn () => $api->get('/recommendations/rejected'))['recommendations'] ?? [];
+        $this->fetchApi([
+            'open' => ['/recommendations'],
+            'actioned' => ['/recommendations/actioned'],
+            'rejected' => ['/recommendations/rejected'],
+        ], function (array $r): void {
+            $this->open = $r['open']['recommendations'] ?? [];
+            $this->actioned = $r['actioned']['recommendations'] ?? [];
+            $this->rejected = $r['rejected']['recommendations'] ?? [];
 
-        $this->syncBadge();
+            $this->syncBadge();
+        });
     }
 
     /** Keeps the Actions tab badge in step with the open list. */
@@ -213,12 +231,17 @@ class Recommendations extends NativeComponent
     private function act(int $id, string $action, string $toast): void
     {
         $this->resetApiError();
+        $this->actingId = $id;
 
-        if ($this->callApi(fn () => app(LumexioApi::class)->post("/recommendations/{$id}/{$action}")) !== null) {
-            Dialog::toast($toast);
-            $this->bustApiCache();
-            $this->load();
-        }
+        $this->sendApi('post', "/recommendations/{$id}/{$action}", [], function (?array $result) use ($toast): void {
+            $this->actingId = null;
+
+            if ($result !== null) {
+                Dialog::toast($toast);
+                $this->bustApiCache();
+                $this->load();
+            }
+        }, 'acting');
     }
 
     public function render(): View

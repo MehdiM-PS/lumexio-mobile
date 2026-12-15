@@ -2,10 +2,10 @@
 
 namespace App\NativeComponents\Screens;
 
+use App\NativeComponents\Concerns\AcceptsIndexedTabChanges;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\NativeComponents\Concerns\LoadsFromCache;
-use App\Services\LumexioApi;
 use App\Support\Money;
 use Carbon\Carbon;
 use Illuminate\View\View;
@@ -22,6 +22,7 @@ use Native\Mobile\Edge\NativeComponent;
 #[Lazy]
 class Forecasts extends NativeComponent
 {
+    use AcceptsIndexedTabChanges;
     use HandlesApiErrors;
     use HasHeaderChrome;
     use LoadsFromCache;
@@ -61,6 +62,9 @@ class Forecasts extends NativeComponent
 
     public array $productForecasts = [];
 
+    /** The product search or the selected product's forecast is being fetched. */
+    public bool $loadingProduct = false;
+
     public function mount(): void
     {
         $this->loadFromCache();
@@ -70,42 +74,42 @@ class Forecasts extends NativeComponent
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
     protected function load(): void
     {
         $this->resetApiError();
 
-        $r = $this->callApiMany([
+        $this->fetchApi([
             'me' => ['/auth/me'],
             'forecasts' => ['/forecasts'],
             'daily' => ['/orders/stats', [
                 'start_date' => today()->subYear()->toDateString(),
                 'end_date' => today()->toDateString(),
             ]],
-        ] + ($this->selectedProductId !== null ? ['product' => $this->productForecastRequest()] : []));
+        ] + ($this->selectedProductId !== null ? ['product' => $this->productForecastRequest()] : []), function (array $r): void {
+            $this->currentUser = $r['me']['user'] ?? $this->currentUser;
+            $data = $r['forecasts'];
+            $this->historical = $data['historical'] ?? [];
+            $this->forecasts = $data['forecasts'] ?? [];
+            $this->summary = $data['summary'] ?? [];
+            $this->topProducts = array_slice($data['top_product_forecasts'] ?? [], 0, 5);
+            $this->events = array_slice($data['upcoming_events'] ?? [], 0, 6);
+            $this->daily = $r['daily']['stats']['daily_breakdown'] ?? [];
 
-        $this->currentUser = $r['me']['user'] ?? $this->currentUser;
-        $data = $r['forecasts'];
-        $this->historical = $data['historical'] ?? [];
-        $this->forecasts = $data['forecasts'] ?? [];
-        $this->summary = $data['summary'] ?? [];
-        $this->topProducts = array_slice($data['top_product_forecasts'] ?? [], 0, 5);
-        $this->events = array_slice($data['upcoming_events'] ?? [], 0, 6);
-        $this->daily = $r['daily']['stats']['daily_breakdown'] ?? [];
+            if (array_key_exists('product', $r)) {
+                $this->setProductForecast($r['product']);
 
-        if (array_key_exists('product', $r)) {
-            $this->setProductForecast($r['product']);
+                return;
+            }
 
-            return;
-        }
-
-        if ($first = $this->topProducts[0] ?? null) {
-            $this->selectedProductId = (int) $first['product_id'];
-            $this->selectedProductName = $first['name'];
-        }
-        $this->loadProductForecast();
+            if ($first = $this->topProducts[0] ?? null) {
+                $this->selectedProductId = (int) $first['product_id'];
+                $this->selectedProductName = $first['name'];
+            }
+            $this->loadProductForecast();
+        });
     }
 
     /** @return array{0: string, 1: array<string, int>} */
@@ -126,15 +130,27 @@ class Forecasts extends NativeComponent
             return;
         }
 
-        $this->setProductForecast($this->callApiMany(['product' => $this->productForecastRequest()])['product']);
+        $this->fetchApi(
+            ['product' => $this->productForecastRequest()],
+            fn (array $r) => $this->setProductForecast($r['product']),
+            'loadingProduct',
+        );
     }
 
     public function updatedProductSearch(): void
     {
-        $this->productResults = mb_strlen(trim($this->productSearch)) < 2 ? [] : array_map(
-            fn (array $product) => ['id' => $product['id'], 'name' => $product['name']],
-            $this->callApi(fn () => app(LumexioApi::class)->get('/products', ['search' => $this->productSearch, 'per_page' => 6]))['products'] ?? [],
-        );
+        if (mb_strlen(trim($this->productSearch)) < 2) {
+            $this->productResults = [];
+
+            return;
+        }
+
+        $this->fetchApi(['products' => ['/products', ['search' => $this->productSearch, 'per_page' => 6]]], function (array $r): void {
+            $this->productResults = array_map(
+                fn (array $product) => ['id' => $product['id'], 'name' => $product['name']],
+                $r['products']['products'] ?? [],
+            );
+        }, 'loadingProduct');
     }
 
     public function selectProduct(int $productId): void

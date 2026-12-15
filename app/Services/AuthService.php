@@ -15,14 +15,29 @@ class AuthService
      */
     public function login(string $email, string $password, string $deviceName, ?string $code = null, ?string $recoveryCode = null): array
     {
-        $data = $this->api->post('/auth/login', array_filter([
+        return $this->startSession($this->api->post('/auth/login', self::loginBody($email, $password, $deviceName, $code, $recoveryCode)));
+    }
+
+    /** @return array<string, string> */
+    public static function loginBody(string $email, string $password, string $deviceName, ?string $code = null, ?string $recoveryCode = null): array
+    {
+        return array_filter([
             'email' => $email,
             'password' => $password,
             'device_name' => $deviceName,
             'code' => $code,
             'recovery_code' => $recoveryCode,
-        ], fn (?string $value): bool => filled($value)));
+        ], fn (?string $value): bool => filled($value));
+    }
 
+    /**
+     * Keeps the token of a POST /auth/login answer and returns its user.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function startSession(array $data): array
+    {
         $token = $data['token'] ?? throw new ServerErrorApiException('Une erreur est survenue. Réessaie plus tard.');
         $user = $data['user'] ?? throw new ServerErrorApiException('Une erreur est survenue. Réessaie plus tard.');
 

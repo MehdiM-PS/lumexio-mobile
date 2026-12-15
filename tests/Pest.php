@@ -2,6 +2,7 @@
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Native\Mobile\AsyncTask;
 use Native\Mobile\Edge\CallbackRegistry;
 use Tests\TestCase;
 
@@ -37,6 +38,14 @@ pest()->extend(TestCase::class)
      * every later Http::fake() call in the test body.
      */
     ->beforeEach(fn () => Http::preventStrayRequests())
+    /*
+     * API calls run on NativePHP's background lane (LumexioApiTask), which
+     * doesn't exist in a test process: the fake runs each task inline and
+     * delivers its result to the screen's callback before the handler
+     * returns, so a test sees the loaded state right after the tap.
+     */
+    ->beforeEach(fn () => AsyncTask::fake())
+    ->afterEach(fn () => AsyncTask::clearFake())
     ->in('Feature');
 
 /*
@@ -131,34 +140,21 @@ function chartConfig(?array $node): array
 }
 
 /**
- * Shared AI-recommendation fixture used by RecommendationsOpenTabTest and
- * RecommendationsActionedTabTest. Lives here (not file-local to either test)
- * because Pest's `--filter` still loads every Feature test file during suite
- * collection, but running a single test file directly (no `--filter`) does
- * NOT load its siblings — a file-local declaration only shared "by accident"
- * of load order breaks that direct-run path with an undefined-function
- * error. Same shared-helper convention as callbackIdFor()/findNodeByRef()
- * above.
+ * A nav bar toolbar button (`top_bar_action` node) with the given id, from a
+ * screen's wire tree, or null. Lets a test read the button's `on_press`
+ * callback, which assertNavAction() does not check.
  */
-function sampleRecommendation(array $overrides = []): array
+function navBarActionNode(array $node, string $id): ?array
 {
-    return array_merge([
-        'id' => 1,
-        'type' => 'stock_revenue_risk',
-        'type_label' => 'Stock Revenue Risk',
-        'group' => 'alerts',
-        'group_label' => 'Alertes',
-        'priority' => 'high',
-        'priority_label' => 'Haute',
-        'title' => 'Risque de rupture sur produit populaire',
-        'description' => 'Ce produit va manquer de stock avant la prochaine livraison.',
-        'data_fields' => [['label' => 'Produit', 'value' => 'T-shirt bleu']],
-        'actions' => ['Réapprovisionner avant vendredi'],
-        'freshness_label' => 'Nouveau',
-        'ref' => 'SKU-1234',
-        'is_actioned' => false,
-        'actioned_status' => null,
-        'rejected_at' => null,
-        'created_at' => now()->toIso8601String(),
-    ], $overrides);
+    if (($node['type'] ?? null) === 'top_bar_action' && ($node['props']['id'] ?? null) === $id) {
+        return $node;
+    }
+
+    foreach ($node['children'] ?? [] as $child) {
+        if ($found = navBarActionNode($child, $id)) {
+            return $found;
+        }
+    }
+
+    return null;
 }

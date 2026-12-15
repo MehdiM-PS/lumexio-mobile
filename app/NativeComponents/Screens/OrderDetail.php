@@ -3,13 +3,16 @@
 namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
+#[Lazy]
 class OrderDetail extends NativeComponent
 {
     use HandlesApiErrors;
+    use LoadsFromCache;
 
     public array $order = [];
 
@@ -20,25 +23,31 @@ class OrderDetail extends NativeComponent
             'reference' => '',
         ]);
 
-        $this->load();
+        $this->loadFromCache();
     }
 
     /** Bound to pull-to-refresh; always bypasses the short-lived GET cache. */
     public function loadDetail(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->get('/orders/'.$this->order['id']));
+        $this->fetchApi(['order' => ['/orders/'.$this->order['id']]], function (array $r): void {
+            if ($r['order'] !== null) {
+                $this->order = $r['order']['order'];
+            }
+        });
+    }
 
-        if ($data !== null) {
-            $this->order = $data['order'];
-        }
+    /** Drawn under a top bar: NativePHP's spinner, not the tab-screen skeleton. */
+    protected function skeletonView(): ?string
+    {
+        return null;
     }
 
     public function render(): View

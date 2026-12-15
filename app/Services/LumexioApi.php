@@ -58,20 +58,13 @@ class LumexioApi
         foreach ($requests as $key => $request) {
             $endpoint = $request[0];
             $query = $this->withShop($request[1] ?? []);
-            $entry = $this->networkOnly ? null : Cache::get($this->cacheKey($endpoint, $query));
+            $hit = $this->cached($endpoint, $query);
 
-            if (is_array($entry) && isset($entry['at'], $entry['data'])) {
-                if (now()->timestamp - $entry['at'] < config('lumexio.cache_ttl')) {
-                    $results[$key] = $entry['data'];
+            if ($hit !== null) {
+                $this->servedStale = $this->servedStale || $hit['stale'];
+                $results[$key] = $hit['data'];
 
-                    continue;
-                }
-                if ($this->staleAllowed) {
-                    $this->servedStale = true;
-                    $results[$key] = $entry['data'];
-
-                    continue;
-                }
+                continue;
             }
 
             $misses[$key] = [$endpoint, $query];
@@ -101,6 +94,87 @@ class LumexioApi
     }
 
     /**
+     * Every response answered from the cache alone, or null as soon as one of
+     * them would need the network — so a screen can apply data it already has
+     * without a round trip, and only waits (in the background) for a miss.
+     * Honours the same modes as getMany(): nothing inside fresh(), expired
+     * responses inside staleWhileRevalidate().
+     *
+     * @param  array<string, array{0: string, 1?: array<string, mixed>}>  $requests  key => [endpoint, query]
+     * @return array<string, array<mixed>>|null
+     */
+    public function cachedMany(array $requests): ?array
+    {
+        $hits = [];
+
+        foreach ($requests as $key => $request) {
+            $hit = $this->cached($request[0], $this->withShop($request[1] ?? []));
+
+            if ($hit === null) {
+                return null;
+            }
+
+            $hits[$key] = $hit;
+        }
+
+        foreach ($hits as $hit) {
+            $this->servedStale = $this->servedStale || $hit['stale'];
+        }
+
+        return array_map(fn (array $hit) => $hit['data'], $hits);
+    }
+
+    /**
+     * Whether every request has a cached response, expired ones included —
+     * the data a screen would paint at once in staleWhileRevalidate().
+     *
+     * @param  array<array-key, array{0: string, 1?: array<string, mixed>}>  $requests
+     */
+    public function hasCached(array $requests): bool
+    {
+        [$staleAllowed, $servedStale] = [$this->staleAllowed, $this->servedStale];
+        $this->staleAllowed = true;
+
+        try {
+            return $this->cachedMany($requests) !== null;
+        } finally {
+            [$this->staleAllowed, $this->servedStale] = [$staleAllowed, $servedStale];
+        }
+    }
+
+    /** Whether reads skip the cache right now (inside fresh()). */
+    public function isNetworkOnly(): bool
+    {
+        return $this->networkOnly;
+    }
+
+    /**
+     * The cached response for this request under the current mode, flagged
+     * stale when it outlived the TTL and was only let through by
+     * staleWhileRevalidate().
+     *
+     * @return array{data: array<mixed>, stale: bool}|null
+     */
+    private function cached(string $endpoint, array $query): ?array
+    {
+        if ($this->networkOnly) {
+            return null;
+        }
+
+        $entry = Cache::get($this->cacheKey($endpoint, $query));
+
+        if (! is_array($entry) || ! isset($entry['at'], $entry['data'])) {
+            return null;
+        }
+
+        if (now()->timestamp - $entry['at'] < config('lumexio.cache_ttl')) {
+            return ['data' => $entry['data'], 'stale' => false];
+        }
+
+        return $this->staleAllowed ? ['data' => $entry['data'], 'stale' => true] : null;
+    }
+
+    /**
      * Run $load letting expired cached responses through, so a screen paints
      * its last-known data instantly. Returns whether anything stale was
      * served — the caller then revalidates with fresh().
@@ -118,15 +192,16 @@ class LumexioApi
         }
     }
 
-    /** Run $load against the network, ignoring (but refilling) the cache. */
-    public function fresh(Closure $load): void
+    /** Run $load against the network, ignoring (but refilling) the cache; returns what $load returns. */
+    public function fresh(Closure $load): mixed
     {
+        $wasNetworkOnly = $this->networkOnly;
         $this->networkOnly = true;
 
         try {
-            $load();
+            return $load();
         } finally {
-            $this->networkOnly = false;
+            $this->networkOnly = $wasNetworkOnly;
         }
     }
 

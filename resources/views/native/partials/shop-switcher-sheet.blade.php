@@ -6,51 +6,55 @@
     // render through a static closure with no $this binding.
     $activeShopId = \App\Models\LocalState::current()->shop_id;
 @endphp
-<native:bottom-sheet ref="shop-switcher-sheet" :visible="$shopSheetOpen" detents="medium,large" @dismiss="closeShopSwitcher">
-    <column class="w-full h-full px-5 pt-[28] pb-[36]">
-        <row class="w-full items-end justify-between">
-            <text font="serif" class="text-[28] leading-[1.1] text-theme-on-surface">Vos boutiques</text>
-            <text class="text-xs text-theme-on-surface-variant">{{ count($switcherShops) }} {{ count($switcherShops) > 1 ? 'connectées' : 'connectée' }}</text>
-        </row>
-        <native:scroll-view class="w-full flex-1 mt-4">
-            <column class="w-full gap-2">
-                @foreach ($switcherShops as $shop)
-                    @php
-                        $isActive = ($shop['id'] ?? null) === $activeShopId;
-                        $platform = match ($shop['platform'] ?? null) {
-                            'prestashop' => 'PrestaShop',
-                            'shopify' => 'Shopify',
-                            default => ucfirst((string) ($shop['platform'] ?? '')),
-                        };
-                        $syncedAgo = filled($shop['last_sync_at'] ?? null)
-                            ? 'sync '.\Carbon\Carbon::parse($shop['last_sync_at'])->diffForHumans(['short' => true])
-                            : null;
-                    @endphp
-                    <pressable
-                        ref="shop-switcher-row-{{ $shop['id'] }}"
-                        class="w-full rounded-[14] p-3 {{ $isActive ? 'bg-theme-primary-soft border-theme-primary' : 'bg-theme-surface border-theme-outline' }} border-[1.5]"
-                        @press="selectShop('{{ $shop['id'] }}')"
-                    >
-                        <row class="w-full items-center gap-3">
-                            <column class="h-[40] w-[40] items-center justify-center rounded-xl bg-theme-primary">
-                                <native:icon :ios="Ios::Bolt" :android="AndroidOutlined::Bolt" :size="20" class="text-theme-on-primary" />
-                            </column>
-                            <column class="flex-1 gap-[2]">
-                                <text font="semibold" class="text-[15] text-theme-on-surface">{{ $shop['name'] ?? '' }}</text>
-                                <row class="items-center gap-[6]">
-                                    <column class="h-[6] w-[6] rounded-full {{ ($shop['sync_status'] ?? null) === 'failed' ? 'bg-theme-destructive' : 'bg-theme-success' }}" />
-                                    <text class="text-xs text-theme-on-surface-variant">{{ collect([$platform, $syncedAgo])->filter()->implode(' · ') }}</text>
-                                </row>
-                            </column>
-                            @if ($isActive)
-                                <column ref="shop-switcher-row-{{ $shop['id'] }}-check" class="h-[24] w-[24] items-center justify-center rounded-full bg-theme-primary">
-                                    <native:icon :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="14" class="text-theme-on-primary" />
+{{-- A system sheet: iOS draws the title and the close button in the sheet's own bar.
+The shops are one inset group, the active one ticked, as in a Settings picker. --}}
+<native:bottom-sheet ref="shop-switcher-sheet" :visible="$shopSheetOpen" detents="medium,large" title="Vos boutiques" close-label="Fermer" @dismiss="closeShopSwitcher">
+    <native:scroll-view class="w-full h-full">
+        <column class="w-full px-4 pt-2 pb-8 gap-2">
+            <text class="px-4 text-[13] text-theme-on-surface-variant">{{ count($switcherShops) }} {{ count($switcherShops) > 1 ? 'boutiques connectées' : 'boutique connectée' }}</text>
+            @if ($loadingSwitcherShops && $switcherShops === [])
+                <row ref="shop-switcher-loading" class="w-full justify-center py-6">
+                    <activity-indicator size="small" />
+                </row>
+            @endif
+            @if ($switcherShops !== [])
+                <column class="w-full rounded-[22] bg-theme-surface-variant">
+                    @foreach ($switcherShops as $shop)
+                        @php
+                            $isActive = ($shop['id'] ?? null) === $activeShopId;
+                            $platform = match ($shop['platform'] ?? null) {
+                                'prestashop' => 'PrestaShop',
+                                'shopify' => 'Shopify',
+                                default => ucfirst((string) ($shop['platform'] ?? '')),
+                            };
+                            $syncedAgo = filled($shop['last_sync_at'] ?? null)
+                                ? 'sync '.\Carbon\Carbon::parse($shop['last_sync_at'])->diffForHumans(['short' => true])
+                                : null;
+                            $syncFailed = ($shop['sync_status'] ?? null) === 'failed';
+                        @endphp
+                        @unless ($loop->first)
+                            <column class="h-[1] ml-[68] bg-theme-outline" />
+                        @endunless
+                        <pressable ref="shop-switcher-row-{{ $shop['id'] }}" class="w-full" @press="selectShop('{{ $shop['id'] }}')" a11y-label="{{ $shop['name'] ?? '' }}{{ $isActive ? ', boutique active' : '' }}">
+                            <row class="w-full items-center gap-3 px-4 py-[10]">
+                                <column class="h-[40] w-[40] items-center justify-center rounded-[10] {{ $isActive ? 'bg-[#17170F]' : 'bg-theme-surface' }}">
+                                    <native:icon :ios="Ios::BoltFill" :android="AndroidOutlined::Bolt" :size="18" class="{{ $isActive ? 'text-[#D4F25C]' : 'text-theme-on-surface' }}" />
                                 </column>
-                            @endif
-                        </row>
-                    </pressable>
-                @endforeach
-            </column>
-        </native:scroll-view>
-    </column>
+                                <column class="flex-1 gap-[2]">
+                                    <text font="{{ $isActive ? 'semibold' : 'medium' }}" class="text-[16] text-theme-on-surface" :max-lines="1">{{ $shop['name'] ?? '' }}</text>
+                                    <row class="items-center gap-[6]">
+                                        <column class="h-[6] w-[6] rounded-full {{ $syncFailed ? 'bg-theme-destructive' : 'bg-theme-success' }}" />
+                                        <text class="text-[13] text-theme-on-surface-variant">{{ collect([$platform, $syncFailed ? 'échec de sync' : $syncedAgo])->filter()->implode(' · ') }}</text>
+                                    </row>
+                                </column>
+                                @if ($isActive)
+                                    <native:icon ref="shop-switcher-row-{{ $shop['id'] }}-check" :ios="Ios::Checkmark" :android="AndroidOutlined::Check" :size="17" class="text-theme-on-surface" />
+                                @endif
+                            </row>
+                        </pressable>
+                    @endforeach
+                </column>
+            @endif
+        </column>
+    </native:scroll-view>
 </native:bottom-sheet>

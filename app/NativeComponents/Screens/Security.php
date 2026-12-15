@@ -3,7 +3,6 @@
 namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\LumexioApi;
 use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Facades\Dialog;
@@ -26,22 +25,19 @@ class Security extends NativeComponent
     public function changePassword(): void
     {
         $this->resetApiError();
-        $this->savingPassword = true;
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->patch('/auth/password', [
+        $this->sendApi('patch', '/auth/password', [
             'current_password' => $this->currentPasswordInput,
             'password' => $this->newPasswordInput,
             'password_confirmation' => $this->newPasswordConfirmationInput,
-        ]));
-
-        if ($data !== null) {
-            $this->currentPasswordInput = '';
-            $this->newPasswordInput = '';
-            $this->newPasswordConfirmationInput = '';
-            Dialog::toast('Mot de passe mis à jour');
-        }
-
-        $this->savingPassword = false;
+        ], function (?array $data): void {
+            if ($data !== null) {
+                $this->currentPasswordInput = '';
+                $this->newPasswordInput = '';
+                $this->newPasswordConfirmationInput = '';
+                Dialog::toast('Mot de passe mis à jour');
+            }
+        }, 'savingPassword');
     }
 
     public function render(): View

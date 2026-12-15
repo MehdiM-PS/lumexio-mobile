@@ -24,7 +24,7 @@ point. --}}
     </column>
 
     <column class="w-full safe-area-bottom items-center gap-[14] px-6 pb-[72]">
-        @if ($lastApiError)
+        @if ($lastApiError && ! $booting)
             <text ref="boot-error" class="text-center text-sm text-white">{{ $lastApiError }}</text>
             <pressable ref="boot-retry" class="h-[44] px-5 items-center justify-center rounded-full bg-[#D4F25C]" @press="retry">
                 <text font="semibold" class="text-sm text-[#17170F]">Réessayer</text>

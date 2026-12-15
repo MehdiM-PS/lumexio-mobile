@@ -5,7 +5,6 @@ namespace App\NativeComponents\Screens;
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\LoadsFromCache;
-use App\Services\LumexioApi;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\View\View;
@@ -52,6 +51,15 @@ class ItemDetail extends NativeComponent
 
     public bool $leadTimeSaved = false;
 
+    /** The period's stock history is being fetched. */
+    public bool $loadingHistory = false;
+
+    public bool $savingThreshold = false;
+
+    public bool $savingLeadTime = false;
+
+    public bool $savingOrderTerms = false;
+
     /** Kept for the existing chart helpers. */
     public array $historyLabels = [];
 
@@ -79,30 +87,30 @@ class ItemDetail extends NativeComponent
     public function loadHistory(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
     protected function load(): void
     {
         $this->resetApiError();
 
-        $r = $this->callApiMany([
+        $this->fetchApi([
             'subscriptions' => ['/stock-subscriptions'],
             'history' => $this->historyRequest(),
-        ] + ($this->item['type'] === 'product' ? ['product' => ['/products/'.$this->item['id']]] : []));
+        ] + ($this->item['type'] === 'product' ? ['product' => ['/products/'.$this->item['id']]] : []), function (array $r): void {
+            if ($product = $r['product']['product'] ?? null) {
+                $this->item = array_merge($this->item, $product, ['type' => 'product']);
+                $this->fillSettingInputs();
+            }
 
-        if ($product = $r['product']['product'] ?? null) {
-            $this->item = array_merge($this->item, $product, ['type' => 'product']);
-            $this->fillSettingInputs();
-        }
+            $this->waiters = (int) collect($r['subscriptions']['subscriptions'] ?? [])
+                ->filter(fn (array $subscription) => $this->item['type'] === 'variant'
+                    ? $subscription['product_variant_id'] === $this->item['id']
+                    : $subscription['product_id'] === $this->item['id'] && $subscription['product_variant_id'] === null)
+                ->sum('subscriber_count');
 
-        $this->waiters = (int) collect($r['subscriptions']['subscriptions'] ?? [])
-            ->filter(fn (array $subscription) => $this->item['type'] === 'variant'
-                ? $subscription['product_variant_id'] === $this->item['id']
-                : $subscription['product_id'] === $this->item['id'] && $subscription['product_variant_id'] === null)
-            ->sum('subscriber_count');
-
-        $this->setHistory($r['history']);
+            $this->setHistory($r['history']);
+        }, 'loadingHistory');
     }
 
     /**
@@ -147,7 +155,7 @@ class ItemDetail extends NativeComponent
 
     private function loadStockHistory(): void
     {
-        $this->setHistory($this->callApiMany(['history' => $this->historyRequest()])['history']);
+        $this->fetchApi(['history' => $this->historyRequest()], fn (array $r) => $this->setHistory($r['history']), 'loadingHistory');
     }
 
     private function setHistory(?array $data): void
@@ -341,34 +349,30 @@ class ItemDetail extends NativeComponent
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->patch(
-            '/products/'.$this->item['id'].'/threshold',
-            ['threshold' => (int) $this->thresholdInput],
-        ));
-
-        if ($data !== null) {
-            $this->item['low_stock_threshold'] = $data['product']['low_stock_threshold'];
-            $this->thresholdSaved = true;
-        } else {
-            $this->thresholdInput = (string) $this->item['low_stock_threshold'];
-        }
+        $this->sendApi('patch', '/products/'.$this->item['id'].'/threshold', ['threshold' => (int) $this->thresholdInput], function (?array $data): void {
+            if ($data !== null) {
+                $this->item['low_stock_threshold'] = $data['product']['low_stock_threshold'];
+                $this->thresholdSaved = true;
+            } else {
+                $this->thresholdInput = (string) $this->item['low_stock_threshold'];
+            }
+        }, 'savingThreshold');
     }
 
     public function saveLeadTime(): void
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->patch(
-            '/products/'.$this->item['id'].'/lead-time',
-            ['supplier_lead_time_days' => filled($this->leadTimeInput) ? (int) $this->leadTimeInput : null],
-        ));
+        $this->sendApi('patch', '/products/'.$this->item['id'].'/lead-time', [
+            'supplier_lead_time_days' => filled($this->leadTimeInput) ? (int) $this->leadTimeInput : null,
+        ], function (?array $data): void {
+            if ($data !== null) {
+                $this->item = array_merge($this->item, $data['product'] ?? []);
+                $this->leadTimeSaved = true;
+            }
 
-        if ($data !== null) {
-            $this->item = array_merge($this->item, $data['product'] ?? []);
-            $this->leadTimeSaved = true;
-        }
-
-        $this->fillSettingInputs();
+            $this->fillSettingInputs();
+        }, 'savingLeadTime');
     }
 
     /** Minimum order quantity and pack size; an empty field clears it. */
@@ -376,20 +380,17 @@ class ItemDetail extends NativeComponent
     {
         $this->resetApiError();
 
-        $data = $this->callApi(fn () => app(LumexioApi::class)->patch(
-            '/products/'.$this->item['id'].'/order-terms',
-            [
-                'min_order_quantity' => filled($this->minOrderQuantityInput) ? (int) $this->minOrderQuantityInput : null,
-                'pack_size' => filled($this->packSizeInput) ? (int) $this->packSizeInput : null,
-            ],
-        ));
+        $this->sendApi('patch', '/products/'.$this->item['id'].'/order-terms', [
+            'min_order_quantity' => filled($this->minOrderQuantityInput) ? (int) $this->minOrderQuantityInput : null,
+            'pack_size' => filled($this->packSizeInput) ? (int) $this->packSizeInput : null,
+        ], function (?array $data): void {
+            if ($data !== null) {
+                $this->item = array_merge($this->item, $data['product'] ?? []);
+                $this->orderTermsSaved = true;
+            }
 
-        if ($data !== null) {
-            $this->item = array_merge($this->item, $data['product'] ?? []);
-            $this->orderTermsSaved = true;
-        }
-
-        $this->fillSettingInputs();
+            $this->fillSettingInputs();
+        }, 'savingOrderTerms');
     }
 
     public function updatedMinOrderQuantityInput(): void

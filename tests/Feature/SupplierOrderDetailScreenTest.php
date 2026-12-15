@@ -129,8 +129,8 @@ it('cancels from the menu after confirmation', function () {
     fakeSupplierOrderDetailEndpoint(sampleSupplierOrderDetail(['id' => 'xyz-789']));
 
     $screen = Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])]);
-    $screen->call('toggleMenu');
-    $screen->press('so-detail-menu-cancel');
+    expect(navBarActionNode($screen->tree(), 'menu-cancel')['props']['destructive'] ?? null)->toBeTrue();
+    $screen->press('askCancel');
     $screen->press('so-detail-confirm-yes');
 
     Http::assertSent(fn ($request) => str_contains((string) $request->url(), '/transition') && ($request['status'] ?? null) === 'annulee');
@@ -144,8 +144,8 @@ it('duplicates the order and navigates to the new one', function () {
     ]);
 
     $screen = Native::test(SupplierOrderDetail::class, params: ['id' => 'xyz-789'], data: ['order' => sampleSupplierOrderDetail(['id' => 'xyz-789'])]);
-    $screen->call('toggleMenu');
-    $screen->press('so-detail-menu-duplicate');
+    $screen->assertNavAction('menu-duplicate');
+    $screen->press('duplicate');
 
     $screen->assertNavigatedTo('/supplier-orders/new-order-999');
 });

@@ -47,16 +47,11 @@ it('is fully accessible', function () {
     Native::test(Login::class)->assertAccessible();
 });
 
-it('renders the logo image, headline, and trust badges', function () {
+it('renders the logo and trust badge', function () {
     $screen = Native::test(Login::class);
 
-    // Not collectText(): it's protected on TestableComponent, unreachable
-    // from a Pest test. assertSee() already does a str_contains() search
-    // over the same collected text internally, so it covers both cases.
     expect(findNodeByRef($screen->tree(), 'login-logo'))->not->toBeNull();
-    $screen
-        ->assertSee('Anticipez-les.')
-        ->assertSee('Hébergé en France');
+    $screen->assertSee('Hébergé en France');
 });
 
 it('never sends the user to the web app to sign up', function () {

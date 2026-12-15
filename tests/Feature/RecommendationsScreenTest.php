@@ -81,7 +81,7 @@ it('lists done recommendations with their follow-up and reopens one', function (
     fakeRecommendationsScreenEndpoints(actioned: [actionRecommendation(['id' => 5, 'title' => 'Relancer les paniers', 'actioned_status' => 'resolved'])]);
 
     $screen = Native::test(Recommendations::class);
-    $screen->press('recommendations-view-1');
+    $screen->changeTab('recommendations-view', 1);
     $screen->assertSee('Résolue — le signal a disparu');
 
     $screen->press('recommendation-closed-5-undo');
@@ -109,7 +109,7 @@ it('shows the web follow-up badge for each done recommendation status', function
     fakeRecommendationsScreenEndpoints(actioned: [actionRecommendation(['id' => 5, 'type' => 'price_opportunity', 'actioned_status' => $status])]);
 
     $screen = Native::test(Recommendations::class);
-    $screen->press('recommendations-view-1');
+    $screen->changeTab('recommendations-view', 1);
 
     expect(findNodeByRef($screen->tree(), 'recommendation-closed-5-status')['props']['text'] ?? null)->toBe($label);
 })->with([
@@ -139,7 +139,7 @@ it('hides the recommendation actions from a read-only member', function () {
     expect(findNodeByRef($screen->tree(), 'recommendation-1-done'))->toBeNull()
         ->and(findNodeByRef($screen->tree(), 'recommendation-1-reject'))->toBeNull();
 
-    $screen->press('recommendations-view-1');
+    $screen->changeTab('recommendations-view', 1);
 
     expect(findNodeByRef($screen->tree(), 'recommendation-closed-5-undo'))->toBeNull()
         ->and(findNodeByRef($screen->tree(), 'recommendation-closed-5-status'))->not->toBeNull();

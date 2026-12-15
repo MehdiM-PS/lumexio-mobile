@@ -4,7 +4,6 @@ namespace App\NativeComponents\Screens;
 
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\AuthService;
 use Illuminate\View\View;
 use Native\Mobile\Attributes\Poll;
 use Native\Mobile\Edge\NativeComponent;
@@ -24,6 +23,9 @@ class Boot extends NativeComponent
     ];
 
     public int $phraseIndex = 0;
+
+    /** The session check is running in the background. */
+    public bool $booting = false;
 
     public function mount(): void
     {
@@ -53,16 +55,23 @@ class Boot extends NativeComponent
             return;
         }
 
-        $user = $this->callApi(fn () => app(AuthService::class)->me());
+        // The splash stays animated while /auth/me answers in the background.
+        $this->fetchApi(['me' => ['/auth/me']], function (array $r): void {
+            if ($r['me'] === null) {
+                // An UnauthenticatedApiException already replaced to /login.
+                // Otherwise $lastApiError is set (network/server failure) and
+                // the view shows a retry action instead of navigating.
+                return;
+            }
 
-        if ($user === null) {
-            // callApi() already replaced to /login on an UnauthenticatedApiException.
-            // Otherwise $lastApiError is now set (network/server failure) and the
-            // view shows a retry action instead of navigating.
-            return;
-        }
+            if (! isset($r['me']['user'])) {
+                $this->lastApiError = 'Une erreur est survenue. Réessaie plus tard.';
 
-        $this->replace('/shops/select');
+                return;
+            }
+
+            $this->replace('/shops/select');
+        }, 'booting');
     }
 
     public function render(): View

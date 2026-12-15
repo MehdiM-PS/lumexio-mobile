@@ -64,7 +64,9 @@ it('opens a channel with its KPIs, campaigns and the Meta UTM note', function ()
         ->assertSee('52 commandes · panier 75 €')
         ->assertSee('utm_source=facebook');
 
-    $screen->press('acquisition-back');
+    expect(findNodeByRef($screen->tree(), 'acquisition-detail-sheet')['props']['title'] ?? null)->toBe('Meta Ads');
+
+    $screen->dismissSheet('closeChannel');
     expect($screen->get('openChannel'))->toBeNull();
 });
 

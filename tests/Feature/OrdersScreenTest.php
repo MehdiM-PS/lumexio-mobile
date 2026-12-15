@@ -124,7 +124,7 @@ it('switches the carrier meters between order share and shipping fees', function
     $screen = Native::test(Orders::class);
     expect(array_column($screen->instance()->carrierRows(), 'value'))->toBe(['50 %', '50 %']);
 
-    $screen->press('orders-carrier-mode-1');
+    $screen->changeTab('orders-carrier-mode', 1);
 
     expect(array_column($screen->instance()->carrierRows(), 'value'))->toContain('15 €');
 });
@@ -151,7 +151,8 @@ it('opens the order detail sheet with its lines and net margin', function () {
     expect(findNodeByRef($screen->tree(), 'order-detail-sheet')['props']['visible'] ?? null)->toBeTruthy();
     $screen->assertSee('Bougie Figuier 220 g')->assertSee('31,20 €');
 
-    $screen->press('order-detail-close');
+    // The sheet's own close button (or a swipe down) dismisses it.
+    $screen->dismissSheet('closeOrder');
     expect($screen->get('selectedOrder'))->toBeNull();
 });
 

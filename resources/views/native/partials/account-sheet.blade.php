@@ -2,50 +2,54 @@
 @use('App\Icons\AndroidOutlined')
 @php
     $accountMenu = [
-        ['ref' => 'account-sheet-profile', 'label' => 'Compte', 'press' => 'goProfile', 'ios' => Ios::PersonCropCircle, 'android' => AndroidOutlined::Person],
-        ['ref' => 'account-sheet-security', 'label' => 'Sécurité', 'press' => 'goSecurity', 'ios' => Ios::LockCircle, 'android' => AndroidOutlined::Lock],
-        ['ref' => 'account-sheet-notifications', 'label' => 'Notifications', 'press' => 'goAlerts', 'ios' => Ios::BellCircle, 'android' => AndroidOutlined::Notifications],
-        ['ref' => 'account-sheet-shops', 'label' => 'Boutiques', 'press' => 'openShopSwitcher', 'ios' => Ios::Building2, 'android' => AndroidOutlined::Domain],
-        ['ref' => 'account-sheet-subscription', 'label' => 'Abonnement', 'press' => 'goSubscription', 'ios' => Ios::Creditcard, 'android' => AndroidOutlined::CreditCard],
+        ['ref' => 'account-sheet-profile', 'label' => 'Compte', 'press' => 'goProfile', 'ios' => Ios::PersonFill, 'android' => AndroidOutlined::Person],
+        ['ref' => 'account-sheet-security', 'label' => 'Sécurité', 'press' => 'goSecurity', 'ios' => Ios::LockFill, 'android' => AndroidOutlined::Lock],
+        ['ref' => 'account-sheet-notifications', 'label' => 'Notifications', 'press' => 'goAlerts', 'ios' => Ios::BellFill, 'android' => AndroidOutlined::Notifications],
+        ['ref' => 'account-sheet-shops', 'label' => 'Boutiques', 'press' => 'openShopSwitcher', 'ios' => Ios::StorefrontFill, 'android' => AndroidOutlined::Storefront],
+        ['ref' => 'account-sheet-subscription', 'label' => 'Abonnement', 'press' => 'goSubscription', 'ios' => Ios::CreditcardFill, 'android' => AndroidOutlined::CreditCard],
     ];
 @endphp
-<native:bottom-sheet ref="account-sheet" :visible="$accountSheetOpen" detents="0.62,large" @dismiss="closeAccountSheet">
-    <column class="w-full px-5 pt-[28] pb-[36]">
-        <row class="w-full items-center gap-[14] pb-4">
-            <column class="h-[52] w-[52] items-center justify-center rounded-full bg-theme-primary-tint">
-                <text font="bold" class="text-lg text-theme-primary-fg">{{ $accountInitials }}</text>
-            </column>
-            <column class="flex-1 gap-0">
-                <text ref="account-sheet-name" font="semibold" class="text-[17] text-theme-on-surface">{{ $accountName }}</text>
-                <text ref="account-sheet-email" class="text-[13] text-theme-on-surface-variant">{{ $accountEmail }}</text>
-            </column>
-            @if (filled($accountPlan))
-                <column class="rounded-md bg-theme-primary-soft px-2 py-[2]">
-                    <text ref="account-sheet-plan" font="semibold" class="text-xs text-theme-primary-fg">{{ $accountPlan }}</text>
+{{-- Laid out like the top of the Settings app: the person's card, one inset group of
+destinations with their glyph tiles (Bento ink with a lime glyph), and sign-out alone in
+its own group at the bottom, in red. --}}
+<native:bottom-sheet ref="account-sheet" :visible="$accountSheetOpen" detents="0.7,large" title="Mon compte" close-label="Fermer" @dismiss="closeAccountSheet">
+    <native:scroll-view class="w-full h-full">
+        <column class="w-full px-4 pt-2 pb-8 gap-5">
+            <row class="w-full items-center gap-[14] rounded-[22] bg-theme-surface-variant p-4">
+                <column class="h-[56] w-[56] items-center justify-center rounded-full bg-[#D4F25C]">
+                    <text font="display" class="text-[20] text-[#17170F]">{{ $accountInitials }}</text>
                 </column>
-            @endif
-        </row>
-        <column class="w-full h-[1] bg-theme-outline" />
-
-        <column class="w-full mt-2">
-            @foreach ($accountMenu as $item)
-                <pressable ref="{{ $item['ref'] }}" class="w-full rounded-xl py-3" @press="{{ $item['press'] }}">
-                    <row class="w-full items-center gap-[14]">
-                        <column class="h-[36] w-[36] items-center justify-center rounded-[10] bg-theme-surface-variant">
-                            <native:icon :ios="$item['ios']" :android="$item['android']" :size="18" class="text-theme-ink-muted" />
-                        </column>
-                        <text font="medium" class="flex-1 text-[15] text-theme-on-surface">{{ $item['label'] }}</text>
-                        <native:icon :ios="Ios::ChevronRight" :android="AndroidOutlined::ChevronRight" :size="16" class="text-theme-on-surface-variant" />
-                    </row>
-                </pressable>
-            @endforeach
-        </column>
-
-        <pressable ref="account-sheet-logout" class="w-full h-[50] mt-[14] items-center justify-center rounded-[14] bg-theme-danger-soft" @press="logout">
-            <row class="items-center gap-2">
-                <native:icon :ios="Ios::RectanglePortraitAndArrowRight" :android="AndroidOutlined::Logout" :size="18" class="text-theme-danger-fg" />
-                <text font="semibold" class="text-[15] text-theme-danger-fg">Déconnexion</text>
+                <column class="flex-1 gap-[2]">
+                    <text ref="account-sheet-name" font="semibold" class="text-[18] text-theme-on-surface" :max-lines="1">{{ $accountName }}</text>
+                    <text ref="account-sheet-email" class="text-[14] text-theme-on-surface-variant" :max-lines="1">{{ $accountEmail }}</text>
+                </column>
+                @if (filled($accountPlan))
+                    <column class="rounded-full bg-[#17170F] px-[10] py-[3]">
+                        <text ref="account-sheet-plan" font="bold" class="text-[12] text-[#D4F25C]">{{ $accountPlan }}</text>
+                    </column>
+                @endif
             </row>
-        </pressable>
-    </column>
+
+            <column class="w-full rounded-[22] bg-theme-surface-variant">
+                @foreach ($accountMenu as $item)
+                    @unless ($loop->first)
+                        <column class="h-[1] ml-[58] bg-theme-outline" />
+                    @endunless
+                    <pressable ref="{{ $item['ref'] }}" class="w-full" @press="{{ $item['press'] }}" a11y-label="{{ $item['label'] }}">
+                        <row class="w-full items-center gap-[14] px-4 py-[11]">
+                            <column class="h-[30] w-[30] items-center justify-center rounded-[8] bg-[#17170F]">
+                                <native:icon :ios="$item['ios']" :android="$item['android']" :size="15" class="text-[#D4F25C]" />
+                            </column>
+                            <text class="flex-1 text-[16] text-theme-on-surface">{{ $item['label'] }}</text>
+                            <native:icon :ios="Ios::ChevronRight" :android="AndroidOutlined::ChevronRight" :size="13" class="text-theme-line-strong" />
+                        </row>
+                    </pressable>
+                @endforeach
+            </column>
+
+            <pressable ref="account-sheet-logout" class="w-full h-[50] items-center justify-center rounded-[22] bg-theme-surface-variant" @press="logout" a11y-label="Déconnexion">
+                <text font="semibold" class="text-[16] text-theme-destructive">Déconnexion</text>
+            </pressable>
+        </column>
+    </native:scroll-view>
 </native:bottom-sheet>

@@ -100,7 +100,7 @@ it('shows the hero, KPI tiles and the cards from the mockup', function () {
     Native::visit('/dashboard')
         ->assertHasTab('Accueil')
         ->assertTabActive('Accueil')
-        ->assertSee('Vue d\'ensemble')
+        ->assertNavTitle('Accueil')
         ->assertSee('321 €') // revenue_today, rounded
         ->assertSee('72 % atteint')
         ->assertSee('74,10') // panier moyen
@@ -311,17 +311,34 @@ it('reuses cached responses when switching day scope back and forth, instead of 
     expect(Http::recorded()->count())->toBe($mountCalls + $yesterdayCalls);
 });
 
-it('switches to yesterday when the "Hier" segment is pressed', function () {
+it('switches to yesterday when the "Hier" segment of the native segmented control is picked', function () {
     Carbon::setTestNow(Carbon::parse('2026-08-14 15:00:00'));
     fakeDashboardEndpoints();
 
     $screen = Native::visit('/dashboard');
-    expect(findNodeByRef($screen->tree(), 'dashboard-day-scope-0')['on_press'] ?? null)->toBe(callbackIdFor('setDayScope(0)'));
+    $screen->assertElement('button_group', fn (array $n): bool => ($n['ref'] ?? null) === 'dashboard-day-scope'
+        && ($n['props']['options'] ?? null) === ['Hier', 'Aujourd’hui']
+        && ($n['props']['value'] ?? null) === 1);
 
-    $screen->press('dashboard-day-scope-0');
+    $screen->changeTab('dashboard-day-scope', 0);
 
     expect($screen->get('dayScope'))->toBe(0);
     Http::assertSent(fn ($request) => isDashboardSummaryRequest($request, 'yesterday'));
+});
+
+it('switches the day when the segmented control reports the picked segment as an index, as Jump does', function () {
+    // Before 14:00 the screen opens on yesterday (segment 0).
+    Carbon::setTestNow(Carbon::parse('2026-08-14 10:00:00'));
+    fakeDashboardEndpoints();
+
+    $screen = Native::visit('/dashboard');
+    expect($screen->get('dayScope'))->toBe(0);
+
+    // The Jump app sends a segmented control's change as {"index": n}, not {"value": n}.
+    $screen->fireEvent('dashboard-day-scope', 13, ['index' => 1]);
+
+    expect($screen->get('dayScope'))->toBe(1);
+    Http::assertSent(fn ($request) => isDashboardSummaryRequest($request, 'today'));
 });
 
 it('switches the hero card day label when dayScope changes', function () {
@@ -447,15 +464,8 @@ it('renders the shop switcher sheet with each shop and highlights the active one
     expect($row1)->not->toBeNull();
     expect($row2)->not->toBeNull();
 
-    // "highlights the active one": the active shop (shop-1, set via
-    // LocalState above) must render with a different background than the
-    // inactive one — not just that both rows exist. Same style-comparison
-    // pattern as the "gives the selected revenue bar a different style"
-    // test above.
-    expect($row1['style']['bg_color'] ?? null)
-        ->not->toBe($row2['style']['bg_color'] ?? null);
-
-    // Only the active shop carries the check badge.
+    // "highlights the active one": as in a Settings picker, only the active
+    // shop (shop-1, set via LocalState above) carries the checkmark.
     expect(findNodeByRef($tree, 'shop-switcher-row-shop-1-check'))->not->toBeNull();
     expect(findNodeByRef($tree, 'shop-switcher-row-shop-2-check'))->toBeNull();
 
@@ -528,6 +538,7 @@ it('registers a newly generated push token with the API', function () {
     Device::shouldReceive('getId')->andReturn('device-abc');
     System::shouldReceive('isIos')->andReturn(true);
     System::shouldReceive('isDarkMode')->andReturn(false);
+    System::shouldReceive('platform')->andReturn('ios');
     Http::fake(['*/auth/push-token' => Http::response(['message' => 'OK'], 200)]);
 
     $screen = Native::test(Dashboard::class);
@@ -562,6 +573,7 @@ it('registers a push token that arrived while the screen was off the stack', fun
     Device::shouldReceive('getId')->andReturn('device-abc');
     System::shouldReceive('isIos')->andReturn(true);
     System::shouldReceive('isDarkMode')->andReturn(false);
+    System::shouldReceive('platform')->andReturn('ios');
     Http::fake(['*/auth/push-token' => Http::response(['message' => 'OK'], 200)]);
 
     Native::test(Dashboard::class);

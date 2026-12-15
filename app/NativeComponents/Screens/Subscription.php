@@ -3,15 +3,16 @@
 namespace App\NativeComponents\Screens;
 
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\LumexioApi;
 use App\Support\Money;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 
 /**
  * Abonnement: account status, plan and quota usage (GET /billing). Plans,
  * invoices and payment have no API yet — see MISSING_API_ENDPOINTS.md.
  */
+#[Lazy]
 class Subscription extends NativeComponent
 {
     use HandlesApiErrors;
@@ -21,7 +22,11 @@ class Subscription extends NativeComponent
     public function mount(): void
     {
         $this->resetApiError();
-        $this->billing = $this->callApi(fn () => app(LumexioApi::class)->get('/billing')) ?? [];
+
+        // The #[Lazy] placeholder covers the wait, so it runs inline.
+        $this->fetchInline(fn () => $this->fetchApi(['billing' => ['/billing']], function (array $r): void {
+            $this->billing = $r['billing'] ?? [];
+        }));
     }
 
     /** @return array{pill: string, title: string, subtitle: string, locked: bool, trialPercent: int|null} */

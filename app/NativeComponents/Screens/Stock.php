@@ -5,7 +5,6 @@ namespace App\NativeComponents\Screens;
 use App\NativeComponents\Concerns\HandlesApiErrors;
 use App\NativeComponents\Concerns\HasHeaderChrome;
 use App\NativeComponents\Concerns\LoadsFromCache;
-use App\Services\LumexioApi;
 use Carbon\Carbon;
 use Illuminate\View\View;
 use Native\Mobile\Attributes\Lazy;
@@ -68,6 +67,12 @@ class Stock extends NativeComponent
 
     public bool $filtersOpen = false;
 
+    /** A background fetch of the list is running (filters, search, revalidation). */
+    public bool $loading = false;
+
+    /** The filter sheet's categories and suppliers are being fetched. */
+    public bool $loadingFilters = false;
+
     public function mount(): void
     {
         $this->loadFromCache();
@@ -77,36 +82,37 @@ class Stock extends NativeComponent
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
     protected function load(): void
     {
         $this->resetApiError();
 
-        $r = $this->callApiMany([
+        $this->fetchApi([
             'me' => ['/auth/me'],
             'overview' => ['/alerts/stock-overview'],
             'depletion' => ['/stock-depletion'],
             'subscriptions' => ['/stock-subscriptions'],
             ...$this->itemRequests(),
-        ]);
-
-        $this->currentUser = $r['me']['user'] ?? $this->currentUser;
-        $this->overview = $r['overview']['stats'] ?? [];
-        $this->criticalCount = (int) ($r['depletion']['stats']['critical'] ?? 0);
-        $this->waiters = collect($r['subscriptions']['subscriptions'] ?? [])
-            ->mapWithKeys(fn (array $subscription) => [
-                ($subscription['product_variant_id'] ? 'v'.$subscription['product_variant_id'] : (string) $subscription['product_id']) => (int) $subscription['subscriber_count'],
-            ])
-            ->all();
-        $this->setItems($r['products']['products'] ?? [], $r['variants']['variants'] ?? []);
+        ], function (array $r): void {
+            $this->currentUser = $r['me']['user'] ?? $this->currentUser;
+            $this->overview = $r['overview']['stats'] ?? [];
+            $this->criticalCount = (int) ($r['depletion']['stats']['critical'] ?? 0);
+            $this->waiters = collect($r['subscriptions']['subscriptions'] ?? [])
+                ->mapWithKeys(fn (array $subscription) => [
+                    ($subscription['product_variant_id'] ? 'v'.$subscription['product_variant_id'] : (string) $subscription['product_id']) => (int) $subscription['subscriber_count'],
+                ])
+                ->all();
+            $this->setItems($r['products']['products'] ?? [], $r['variants']['variants'] ?? []);
+        });
     }
 
     private function loadItems(): void
     {
-        $r = $this->callApiMany($this->itemRequests());
-        $this->setItems($r['products']['products'] ?? [], $r['variants']['variants'] ?? []);
+        $this->fetchApi($this->itemRequests(), function (array $r): void {
+            $this->setItems($r['products']['products'] ?? [], $r['variants']['variants'] ?? []);
+        });
     }
 
     /** @return array{products: array{0: string, 1: array<string, mixed>}, variants: array{0: string, 1: array<string, mixed>}} */
@@ -267,8 +273,13 @@ class Stock extends NativeComponent
         $this->filtersOpen = true;
 
         if ($this->categories === []) {
-            $this->categories = $this->callApi(fn () => app(LumexioApi::class)->get('/products/categories'))['categories'] ?? [];
-            $this->suppliers = $this->callApi(fn () => app(LumexioApi::class)->get('/suppliers', ['per_page' => 100]))['suppliers']['data'] ?? [];
+            $this->fetchApi([
+                'categories' => ['/products/categories'],
+                'suppliers' => ['/suppliers', ['per_page' => 100]],
+            ], function (array $r): void {
+                $this->categories = $r['categories']['categories'] ?? [];
+                $this->suppliers = $r['suppliers']['suppliers']['data'] ?? [];
+            }, 'loadingFilters');
         }
     }
 

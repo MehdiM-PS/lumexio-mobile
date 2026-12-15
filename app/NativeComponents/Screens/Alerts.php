@@ -4,8 +4,9 @@ namespace App\NativeComponents\Screens;
 
 use App\Models\LocalState;
 use App\NativeComponents\Concerns\HandlesApiErrors;
-use App\Services\LumexioApi;
+use App\NativeComponents\Concerns\LoadsFromCache;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Lazy;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Facades\Dialog;
 
@@ -14,9 +15,11 @@ use Native\Mobile\Facades\Dialog;
  * signal), as on the web alerts page. An item can be snoozed for 7 days or dismissed for the
  * team when the member may (`dismissible`), and opens the native screen where it is handled.
  */
+#[Lazy]
 class Alerts extends NativeComponent
 {
     use HandlesApiErrors;
+    use LoadsFromCache;
 
     /**
      * Levels in display order, with their French label and theme tones.
@@ -55,36 +58,41 @@ class Alerts extends NativeComponent
     /** @var array{incident: int, action: int, signal: int, total: int} */
     public array $stats = ['incident' => 0, 'action' => 0, 'signal' => 0, 'total' => 0];
 
+    /** An alert is being snoozed or dismissed. */
+    public bool $actingOnAlert = false;
+
+    public ?int $actingAlertId = null;
+
     public function mount(): void
     {
-        $this->load();
+        $this->loadFromCache();
     }
 
     public function refresh(): void
     {
         $this->bustApiCache();
-        $this->load();
+        $this->fetchInline(fn () => $this->load());
     }
 
-    private function load(): void
+    protected function load(): void
     {
         $this->resetApiError();
 
-        $responses = $this->callApiMany([
+        $this->fetchApi([
             'alerts' => ['/alerts'],
             'stats' => ['/alerts/stats'],
-        ]);
+        ], function (array $responses): void {
+            if ($responses['alerts'] !== null) {
+                $this->levels = collect(array_keys(self::LEVELS))
+                    ->mapWithKeys(fn (string $level): array => [$level => array_values($responses['alerts']['levels'][$level] ?? [])])
+                    ->all();
+            }
 
-        if ($responses['alerts'] !== null) {
-            $this->levels = collect(array_keys(self::LEVELS))
-                ->mapWithKeys(fn (string $level): array => [$level => array_values($responses['alerts']['levels'][$level] ?? [])])
-                ->all();
-        }
-
-        if ($responses['stats'] !== null) {
-            $this->stats = array_merge($this->stats, $responses['stats']['stats'] ?? []);
-            LocalState::current()->update(['unread_alert_count' => $this->stats['total']]);
-        }
+            if ($responses['stats'] !== null) {
+                $this->stats = array_merge($this->stats, $responses['stats']['stats'] ?? []);
+                LocalState::current()->update(['unread_alert_count' => $this->stats['total']]);
+            }
+        });
     }
 
     public function setLevelFilter(?string $level): void
@@ -170,28 +178,34 @@ class Alerts extends NativeComponent
 
     public function snooze(int $id): void
     {
-        $this->resetApiError();
-
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/'.$id.'/snooze', [
-            'until' => now()->addDays(self::SNOOZE_DAYS)->toIso8601String(),
-        ]));
-
-        if ($result !== null) {
-            Dialog::toast($result['message'] ?? 'Alerte reportée de 7 jours');
-            $this->load();
-        }
+        $this->actOnAlert($id, 'snooze', ['until' => now()->addDays(self::SNOOZE_DAYS)->toIso8601String()], 'Alerte reportée de 7 jours');
     }
 
     public function dismiss(int $id): void
     {
+        $this->actOnAlert($id, 'dismiss', [], 'Alerte ignorée');
+    }
+
+    /** @param  array<string, mixed>  $body */
+    private function actOnAlert(int $id, string $action, array $body, string $toast): void
+    {
         $this->resetApiError();
+        $this->actingAlertId = $id;
 
-        $result = $this->callApi(fn () => app(LumexioApi::class)->post('/alerts/'.$id.'/dismiss'));
+        $this->sendApi('post', '/alerts/'.$id.'/'.$action, $body, function (?array $result) use ($toast): void {
+            $this->actingAlertId = null;
 
-        if ($result !== null) {
-            Dialog::toast($result['message'] ?? 'Alerte ignorée');
-            $this->load();
-        }
+            if ($result !== null) {
+                Dialog::toast($result['message'] ?? $toast);
+                $this->load();
+            }
+        }, 'actingOnAlert');
+    }
+
+    /** Drawn under a top bar: NativePHP's spinner, not the tab-screen skeleton. */
+    protected function skeletonView(): ?string
+    {
+        return null;
     }
 
     public function render(): View
